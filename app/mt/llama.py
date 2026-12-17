@@ -34,6 +34,21 @@ def server_binary() -> Path:
     raise LlamaError("llama-server not found in bin/llama/. Run ./update.sh to install llama.cpp.")
 
 
+def gpu_memory_of(pid: int) -> float:
+    """VRAM (MiB) used by a process, from nvidia-smi; 0 if it has none."""
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-compute-apps=pid,used_memory",
+                              "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return 0.0
+    total = 0.0
+    for row in out.splitlines():
+        parts = [x.strip() for x in row.split(",")]
+        if len(parts) == 2 and parts[0] == str(pid) and parts[1].replace(".", "").isdigit():
+            total += float(parts[1])
+    return total
+
+
 def _free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -87,11 +102,16 @@ class LlamaServer:
         raise LlamaError("llama-server did not become ready in time.")
 
     def _check_gpu(self) -> None:
-        text = self.log_path.read_text(encoding="utf-8", errors="replace")
-        if "CUDA" not in text or "offloaded 0/" in text:
+        """The model must sit in VRAM: the process has to hold at least ~70 % of the GGUF size
+        on the GPU (asked from nvidia-smi, which does not depend on llama.cpp's log format)."""
+        used_mib = gpu_memory_of(self.proc.pid)
+        need_mib = 0.7 * self.model_path.stat().st_size / 2**20
+        if used_mib < need_mib:
             self.stop()
-            raise LlamaError("llama-server is not using the GPU (CUDA). Refusing to run on the CPU.\n"
-                             + self.log_tail())
+            raise LlamaError(f"llama-server holds only {used_mib:.0f} MiB of VRAM for a "
+                             f"{need_mib / 0.7:.0f} MiB model, so it is not running on the GPU. "
+                             "Refusing to run on the CPU.\n" + self.log_tail())
+        log.info("llama-server uses %.0f MiB of VRAM", used_mib)
 
     def stop(self) -> None:
         if self.proc is None:
