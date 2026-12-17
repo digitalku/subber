@@ -130,5 +130,15 @@ Proposed default style, at PlayRes 1920×1080:
 - Git repo in `subber/` (local only, no remote unless the user asks).
 - Testing never uses the user's own media. Test material: public Japanese speech datasets with permissive licenses, plus synthetic test files made with ffmpeg (5.1 mixes, audio delay, music under speech). See [test-material.md](test-material.md).
 
+## Progress / next steps
+Done (2026-12-17): design notes, UI mockup, scaffold (`env.sh`, `run.sh`, `update.sh`), venv with torch 2.14.1+cu130, FastAPI skeleton, first git commit.
+
+Next:
+1. After the reboot (NVIDIA driver mismatch fix): startup test — `./run.sh --port 8199`, `curl localhost:8199/api/system` must show the RTX 3090.
+2. Media module: ffprobe track listing, auto track pick, channel mode, timeline offset, extraction; run the SubberConverter spec acceptance tests with synthetic files.
+3. Frontend shell (Preact + htm, vendored), matching the mockup.
+4. Job queue + ASR adapter (kotoba-whisper v2 first) + VAD; download first test material (FLEURS, JVNV).
+5. Editor, export (SRT/VTT/ASS), then translation adapters and the blind JA→ID comparison.
+
 ## Open questions
 - None right now.
