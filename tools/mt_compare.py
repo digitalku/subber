@@ -62,7 +62,8 @@ def main() -> int:
         secs = time.monotonic() - t0
         results[m.id] = {"lines": out, "load_seconds": round(load_s, 1), "seconds": round(secs, 1)}
         cache.write_text(json.dumps(results[m.id], ensure_ascii=False), encoding="utf-8")
-        print(f"{m.id}: load {load_s:.0f} s, translate {secs:.1f} s ({len(lines) / secs:.1f} lines/s)")
+        print(f"{m.id}: load {load_s:.0f} s, translate {secs:.1f} s ({len(lines) / secs:.1f} lines/s), "
+              f"largest request {getattr(t.server, 'max_tokens_seen', 0)} of {m.ctx_per_slot} tokens per slot")
 
     ids = list(results)
     random.Random(args.seed).shuffle(ids)

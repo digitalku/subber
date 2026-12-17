@@ -51,7 +51,7 @@ _KANA = re.compile(r"[\u3040-\u30ff]")
 class Translator:
     def __init__(self, model: MtModel) -> None:
         self.model = model
-        self.server = LlamaServer(model.path, parallel=model.parallel)
+        self.server = LlamaServer(model.path, parallel=model.parallel, ctx_per_slot=model.ctx_per_slot)
 
     def load(self) -> None:
         self.server.start()

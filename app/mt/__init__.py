@@ -32,6 +32,7 @@ class MtModel:
     prompt: str = "chat"            # "chat" (system + instructions) or "hymt" (Hy-MT instruction format)
     sampling: dict = field(default_factory=dict)
     parallel: int = 4               # llama-server slots (contiguous parts of a file translated at once)
+    ctx_per_slot: int = 8192        # tokens per slot; weights + KV cache must fit in 24 GB
     note: str = ""
 
     @property
@@ -58,7 +59,7 @@ class MtModel:
 MODELS = [
     MtModel("gemma-4-31b", "Gemma 4 31B (QAT Q4)", "google/gemma-4-31B-it-qat-q4_0-gguf",
             "gemma-4-31B_q4_0-it.gguf", "gemma-4-31b-qat", (MULTILINGUAL,), 21,
-            sampling={"temperature": 0.3, "top_p": 0.95, "top_k": 64},
+            sampling={"temperature": 0.3, "top_p": 0.95, "top_k": 64}, ctx_per_slot=4096,
             note="General model, follows style instructions well. Slowest of the three."),
     MtModel("hy-mt3-30b-a3b", "Hy-MT3 30B-A3B (Q4)", "tencent/Hy-MT3-30B-A3B-GGUF",
             "Hy-MT3-30B-A3B-Q4_K_M.gguf", "hy-mt3-30b-a3b", HY_MT3_LANGUAGES, 21, prompt="hymt",

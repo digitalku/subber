@@ -154,4 +154,7 @@ class LlamaServer:
                 data = json.load(r)
         except urllib.error.HTTPError as e:
             raise LlamaError(f"llama-server error {e.code}: {e.read()[:500]!r}") from e
+        usage = data.get("usage") or {}
+        log.debug("tokens: prompt %s, completion %s", usage.get("prompt_tokens"), usage.get("completion_tokens"))
+        self.max_tokens_seen = max(getattr(self, "max_tokens_seen", 0), usage.get("total_tokens") or 0)
         return data["choices"][0]["message"].get("content") or ""
