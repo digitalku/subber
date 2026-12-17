@@ -1,0 +1,10 @@
+# PyTorch (cu130) is installed separately by update.sh from the PyTorch index.
+fastapi
+uvicorn[standard]
+python-multipart
+pydantic
+numpy
+soundfile
+transformers
+accelerate
+silero-vad

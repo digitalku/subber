@@ -1,0 +1,22 @@
+# portable tooling and environments
+/bin/
+/python/
+/.venv/
+/.uv-cache/
+
+# models and user data (private)
+/models/
+/data/
+/testdata/
+
+# frontend build tooling
+node_modules/
+
+# python
+__pycache__/
+*.pyc
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store

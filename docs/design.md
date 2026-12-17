@@ -1,0 +1,134 @@
+# Subber design decisions
+
+Subber is a local web app that generates subtitles from Japanese audio/video and can translate them (into Indonesian or English). Status: planning, UI mockup done, no app code yet (2026-12-17).
+
+UI mockup (private claude.ai canvas): https://claude.ai/artifact/1NAzbYvSo6ARW7x25tF9WW — editor, New job dialog, Export dialog, password screen.
+
+## Scope
+- Single-purpose tool: upload, transcribe, (optionally) translate, edit, download. **No node graph** like ComfyUI.
+- **UI language: English only.** All labels, menus and messages are in English.
+- **Translation is local/offline only.** No cloud translation API (Claude, Google, ...) for now. The adapter design keeps the door open to add one later.
+
+## v1 scope (decided 2026-12-17)
+In v1:
+- Input: audio and video (upload or open local file), audio track pick, channel mode, SubberConverter files.
+- ASR with selectable model, VAD, line cleanup.
+- Optional translation (Indonesian, English) with the style options below.
+- Editor: table + waveform + player, edit text and timing, split/merge, re-translate a line, glossary.
+- Export: SRT, VTT, ASS (Japanese, translation, or bilingual).
+- Job queue, presets, simple password.
+
+Later (agreed as good ideas, not in v1):
+- Import an existing SRT (skip ASR, translate/retime it).
+- Speaker detection (optional), to help pronoun choice in translation.
+- Songs/lyrics and sound-effect tags like [music] (optional).
+- More target languages, only if the chosen LLM already handles them well with no extra effort. Until then: Indonesian and English.
+- Cloud translation API adapter.
+
+## Stack
+- Backend: Python 3.12 + FastAPI/uvicorn, same portable layout as `comfylinux/` (`bin/uv`, `python/`, `.venv/`, `env.sh`, `run.sh`, `update.sh`). Separate venv from ComfyUI.
+- `./run.sh` checks the GPU first and refuses to start without CUDA (never CPU). Port 8190 (ComfyUI uses 8188).
+- Frontend (decided 2026-12-17): **Preact + htm, no build step, no Node.js.** Plain ES modules in `web/`, served as-is by FastAPI; edit and reload. Libraries (Preact, htm, wavesurfer.js) are vendored as ESM files in `web/vendor/` (no CDN at runtime, works offline). The line table uses virtualization (only visible rows rendered). WebSocket for progress. Components can move to a Vite build later if the app ever outgrows this.
+- ffmpeg/ffprobe for audio handling (see [audio-format.md](audio-format.md)).
+  - Installed from apt on 2026-12-17: version 8.0.1, with NVENC encoders and the `pan`, `adelay`, `aresample`, `silencedetect` filters.
+  - Third-party binaries are never committed to git (`bin/` is ignored), which also avoids redistributing GPL ffmpeg builds.
+
+## Layout
+```
+subber/
+  bin/ python/ .venv/   portable tooling (git-ignored)
+  app/                  backend
+  web/                  frontend (ES modules, served as-is), web/vendor = third-party ESM files
+  models/               ASR & LLM models (git-ignored)
+  data/                 user projects (uploads, audio, subtitles) - private, git-ignored
+  docs/
+  env.sh run.sh update.sh
+```
+`data/` holds the user's content and is treated like ComfyUI's `output/`: do not open it without explicit permission.
+
+## Security (decided 2026-12-17)
+- Subber listens on the LAN. A **simple optional password** protects it (goal: keep curious family members out, not real attackers).
+- Password set/removed in Settings; stored as a hash; login sets a cookie ("Remember this device for 30 days").
+- "Open local file" reads paths on the PC: limit it to configured media folders.
+
+## UI
+- Left sidebar: project/job list with status. Main area: video/audio player, waveform with subtitle regions, selected-line panel, line table (start, end, Japanese, translation, reading speed).
+- Top bar: queue status, VRAM meter, New job, Settings.
+- New job dialog with presets: audio track, channel mode, ASR model, vocal separation, translation on/off, target language, translation model, honorifics, profanity, condense, style note, VRAM warning.
+- Job queue, one job at a time, per-stage progress.
+- Editor: click a line to seek, inline text edit, drag region edges for timing, split/merge, re-translate a line, glossary, keyboard shortcuts. Lines breaking the rules below get a warning badge.
+
+## Pipeline
+```
+input → ffmpeg (standard format, or source quality if vocal separation) → [vocal separation]
+      → VAD → ASR → line cleanup (split/merge) → [translation] → editor → export
+```
+
+## Models
+- Pluggable: each ASR and translation backend is an adapter, selectable in the UI.
+- VRAM: load a model only for its stage, then unload (ASR ~2-6 GB, then translation LLM ~18-20 GB).
+- ASR candidates: kotoba-whisper v2 / whisper-large-v3 (general), Qwen3-ASR-1.7B + Qwen3-ForcedAligner-0.6B (precise timestamps), Haas-ja-v1.0 (new, to test), anime-whisper (anime/game). Prefer the transformers + torch cu130 path; faster-whisper (CTranslate2, CUDA 12) only after checking compatibility.
+- Translation candidates (local, GGUF via llama.cpp or transformers): Gemma 4 31B IT (default candidate), Gemma 4 26B MoE, Hy-MT2 30B-A3B, Qwen3.6 27B. Pick the default after a blind JA→ID comparison on neutral sample dialogue (include rough dialogue).
+- Translate with an LLM in batches with surrounding context and a glossary, keeping line numbers so timing is preserved.
+
+## Translation options (decided 2026-12-17)
+- Target languages: Indonesian and English.
+- **Honorifics**: default **Localize** (田中さん → "Pak Tanaka", or just the name where that fits better); option **Keep** for fansub style ("Tanaka-san").
+- **Profanity**: default **Keep** (faithful register), option Soften. See below.
+- **Condense long lines**: optional, off by default. When on, the LLM shortens only lines that break the reading-speed limit.
+- Free-text style note per job (e.g. "casual Jakarta slang, gue/lo between friends").
+
+### Natural register, profanity kept
+- Rude/vulgar speech stays rude in the translation. Japanese roughness lives mostly in register (てめえ, くそ, ふざけんな, verb forms); map it to natural Indonesian slang/profanity (gue/lo, bangsat, anjing, brengsek), never softened or censored by default.
+- The system prompt frames the task as film subtitle translation of fiction and asks to keep tone and profanity.
+- Detect refusals and sanitizing: line count mismatch, refusal phrases, or empty lines → retry the batch, then fall back to another model. Decensored (abliterated/"heretic") variants are **optional only**: added as an extra adapter only if testing shows the normal models keep softening.
+
+## Subtitle line rules (proposed defaults, editable in Settings)
+Based on common professional practice (e.g. Netflix timed-text style guides):
+
+| Rule | Indonesian / English | Japanese |
+|---|---|---|
+| Max characters per line | 42 | 16 (Netflix uses 13) |
+| Max lines per subtitle | 2 | 2 |
+| Reading speed | ≤ 17 cps Indonesian, ≤ 20 cps English | not enforced (transcript of real speech) |
+| Duration | 0.83 s (5/6 s) – 7 s | same |
+| Gap between subtitles | ≥ 83 ms (2 frames at 24 fps) | same |
+
+Rules produce warnings in the editor and drive line breaking at export; they never silently drop text.
+
+## Subtitle display (ASS export; SRT/VTT use the player's style)
+Proposed default style, at PlayRes 1920×1080:
+- Translation (bottom line): Noto Sans SemiBold, size 64, white `#FFFFFF`, black outline 3.5, shadow 1.5, bottom margin 60.
+- Japanese (bilingual only): Noto Sans JP Medium, size 46, pale yellow `#FFE9A8`, same outline, placed **directly above** the translation; option to put it at the **top of the screen** instead.
+- Fonts are free (SIL OFL). The player needs them installed, otherwise it falls back to another font.
+- Bilingual SRT/VTT: Japanese line first, translation below, in the same cue.
+
+## Translation is optional
+- New job dialog: "Japanese only" or "Translate". Without translation the LLM is never loaded.
+- The editor has a Translate button, so a Japanese-only job can be corrected first and translated later.
+- Export anytime: Japanese only (`name.ja.srt`), translation only (`name.id.srt` / `name.en.srt`), or bilingual (`name.ja-id.ass`); formats SRT, VTT, ASS.
+
+## Main use case: films (decided 2026-12-17)
+- Long input (~1.5-3 h), natural speech, background music and effects, often 5.1 audio and several audio tracks.
+- Audio: pick the Japanese track; for 5.1/7.1 extract the center channel (FC) by default (see audio-format.md). Vocal separation is a useful option for music-heavy scenes.
+- Default ASR: general-purpose models; anime-whisper stays available but is not the default (trained on game dialogue).
+- Long files: VAD-based chunking, resumable stages, progress with ETA.
+- Translation needs wide context and a glossary for character names and terms kept consistent across the whole film.
+
+## Input: audio and video (decided 2026-12-17)
+- Accept both. Video is never re-encoded for ASR: Subber only extracts the chosen audio track with ffmpeg (seconds to ~1 min for a full film).
+- Two ways in: browser upload (needed from other LAN devices), and "open local file" by server-side path, which avoids copying multi-GB films. Uploaded videos can be deleted after extraction; the extracted audio is kept.
+- Browser playback: MP4/H.264/AAC plays natively; MKV, HEVC, AC3/DTS/TrueHD often don't. For those, offer audio-only editing (waveform) by default and an optional low-res preview proxy (H.264 + AAC) generated on the GPU (NVENC).
+
+## SubberConverter (separate app, built in another session)
+- Optional local tool that extracts the audio from a video so only a small file is uploaded to Subber. Spec: [subberconverter-spec.md](subberconverter-spec.md).
+- Output: `<video basename>.subber.flac` (FLAC 16-bit 16 kHz mono, with `SUBBER_*` metadata tags). Subber must read these tags (source file name for subtitle naming, track info) and skip extraction for such files.
+- Subber's own video extraction uses the same rules (track pick, channel mode, timeline offset).
+- Order: build SubberConverter only after Subber v1 runs. Subber's extraction code runs the spec's acceptance tests first, so the spec is already verified when the converter is built.
+
+## Development
+- Git repo in `subber/` (local only, no remote unless the user asks).
+- Testing never uses the user's own media. Test material: public Japanese speech datasets with permissive licenses, plus synthetic test files made with ffmpeg (5.1 mixes, audio delay, music under speech). See [test-material.md](test-material.md).
+
+## Open questions
+- None right now.
