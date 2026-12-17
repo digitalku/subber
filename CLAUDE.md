@@ -9,3 +9,8 @@ Subber is a local web app (FastAPI + browser UI) that turns Japanese audio/video
 - Translation is local/offline only for now (no cloud API).
 - Keep `docs/design.md` up to date when a decision changes. `docs/subberconverter-spec.md` is the single source of truth for the converter contract; bump `SUBBER_FORMAT` on contract changes.
 - Git is local only; don't push or add a remote unless asked.
+
+## Testing
+- `source env.sh && python -m pytest -q`: media acceptance tests (synthetic files, ffmpeg) + API tests (need the GPU).
+- UI: start `./run.sh --port 8199` in the background, then `python tools/ui_check.py --shots <scratchpad dir>` (headless Chromium from `.playwright/`, git-ignored). Look at the screenshots after UI changes, then stop the server.
+- Frontend libraries are vendored in `web/vendor/`; update them with `tools/vendor.sh` (no Node.js).

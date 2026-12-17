@@ -136,7 +136,7 @@ Done (2026-12-17): design notes, UI mockup, scaffold (`env.sh`, `run.sh`, `updat
 Next:
 1. ~~Startup test after the reboot~~ — passed 2026-12-17: `/api/system` shows the RTX 3090 (driver 595.112, torch 2.14.1+cu130, CUDA 13.0).
 2. ~~Media module~~ — done 2026-12-17: `app/media.py` (probe, track pick, channel mode, timeline offset, FLAC extraction with `SUBBER_*` tags, validation, standard-format check). `tests/test_media.py`: 13 tests incl. all spec acceptance tests, pass with ffmpeg 8.0.1. Run: `source env.sh && python -m pytest -q`.
-3. Frontend shell (Preact + htm, vendored), matching the mockup.
+3. ~~Frontend shell~~ — done 2026-12-17: `web/` (Preact 11.3 + htm 3.1, vendored by `tools/vendor.sh`): top bar with live GPU/VRAM, project sidebar (`/api/projects`), drop zone, New job dialog (options only; "Add to queue" disabled until step 4). Checked in headless Chromium with `tools/ui_check.py` (no console errors, dialog behaviour, phone width).
 4. Job queue + ASR adapter (kotoba-whisper v2 first) + VAD; download first test material (FLEURS, JVNV).
 5. Editor, export (SRT/VTT/ASS), then translation adapters and the blind JA→ID comparison.
 

@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from fastapi import FastAPI
-from fastapi.responses import HTMLResponse
+from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
 from .config import WEB_DIR, ensure_dirs
 from .gpu import gpu_status, require_cuda
+from .projects import list_projects
 
 
 def create_app() -> FastAPI:
@@ -16,6 +16,14 @@ def create_app() -> FastAPI:
     ensure_dirs()
 
     app = FastAPI(title="Subber", version=__version__)
+
+    @app.middleware("http")
+    async def no_stale_frontend(request: Request, call_next):
+        # The frontend has no build step, so make browsers revalidate files on reload.
+        response = await call_next(request)
+        if not request.url.path.startswith("/api/"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
 
     @app.get("/api/health")
     def health() -> dict:
@@ -25,17 +33,9 @@ def create_app() -> FastAPI:
     def system() -> dict:
         return {"version": __version__, "gpu": gpu_status()}
 
-    if (WEB_DIR / "index.html").is_file():
-        app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
-    else:
-        @app.get("/", response_class=HTMLResponse)
-        def placeholder() -> str:
-            return (
-                "<!doctype html><meta charset='utf-8'><title>Subber</title>"
-                "<body style='font-family:sans-serif;background:#0F1114;color:#E7EAEE;padding:40px'>"
-                "<h1>Subber</h1><p>The backend is running. The web UI is not there yet "
-                "(<code>web/index.html</code> is missing).</p>"
-                "<p><a style='color:#F0A23B' href='/api/system'>/api/system</a></p></body>"
-            )
+    @app.get("/api/projects")
+    def projects() -> list[dict]:
+        return list_projects()
 
+    app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
     return app

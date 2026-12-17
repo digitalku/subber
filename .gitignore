@@ -20,3 +20,6 @@ __pycache__/
 .vscode/
 .idea/
 .DS_Store
+
+# headless browser for UI tests (tools/ui_check.py)
+/.playwright/
