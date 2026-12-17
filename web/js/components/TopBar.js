@@ -31,7 +31,7 @@ export function TopBar({ onNewJob }) {
       <div class="brand"><${LogoIcon} /> Subber</div>
       <div class="chip">
         <span class="muted">Queue</span>
-        <span style="font-weight:600">Idle</span>
+        <span style="font-weight:600">${queueText(sys?.queue)}</span>
       </div>
       ${offline
         ? html`<div class="chip" role="status"><span class="dot error"></span> Server offline</div>`
@@ -48,6 +48,14 @@ export function TopBar({ onNewJob }) {
           : html`<div class="chip"><span class="muted">GPU</span> …</div>`}
       <button type="button" class="btn primary" onClick=${onNewJob}><${PlusIcon} /> New job</button>
     </header>`;
+}
+
+function queueText(q) {
+  if (!q) return "…";
+  const parts = [];
+  if (q.running) parts.push("1 running");
+  if (q.waiting) parts.push(`${q.waiting} waiting`);
+  return parts.join(" · ") || "Idle";
 }
 
 function shortGpuName(name = "") {

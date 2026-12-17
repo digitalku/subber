@@ -6,7 +6,8 @@ import os
 from pathlib import Path
 
 ROOT = Path(os.environ.get("SUBBER_ROOT", Path(__file__).resolve().parent.parent))
-DATA_DIR = ROOT / "data"          # user projects (private)
+# SUBBER_DATA_DIR lets tests use a temporary folder instead of the user's data/.
+DATA_DIR = Path(os.environ.get("SUBBER_DATA_DIR", ROOT / "data"))  # user projects (private)
 MODELS_DIR = ROOT / "models"      # ASR and LLM weights
 WEB_DIR = ROOT / "web"            # frontend, plain ES modules (no build step)
 

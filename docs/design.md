@@ -64,6 +64,13 @@ input → ffmpeg (standard format, or source quality if vocal separation) → [v
       → VAD → ASR → line cleanup (split/merge) → [translation] → editor → export
 ```
 
+## Languages (decided 2026-12-17)
+- Subber is not Japanese-only. **The source language follows the ASR model**: a Japanese-only model (kotoba-whisper, anime-whisper) offers Japanese only; a multilingual model (whisper-large-v3) offers every Whisper language plus Auto-detect (majority vote of Whisper's language guess over the longest speech chunks).
+- **Target languages follow the translation model** in the same way; the source language is never offered as a target.
+- Each model declares its languages in its registry entry (`app/asr/__init__.py`, `app/mt/__init__.py`); `/api/options` sends them to the UI.
+- The track picker prefers a track in the chosen source language; line-length rules use CJK limits for ja/zh/ko and Latin limits otherwise.
+- Subtitle data stores `src` (original text) and `tr` (translation); "No translation" replaces "Japanese only" in the UI.
+
 ## Models
 - Pluggable: each ASR and translation backend is an adapter, selectable in the UI.
 - VRAM: load a model only for its stage, then unload (ASR ~2-6 GB, then translation LLM ~18-20 GB).
@@ -72,7 +79,7 @@ input → ffmpeg (standard format, or source quality if vocal separation) → [v
 - Translate with an LLM in batches with surrounding context and a glossary, keeping line numbers so timing is preserved.
 
 ## Translation options (decided 2026-12-17)
-- Target languages: Indonesian and English.
+- Target languages follow the translation model (see Languages below). Default target: Indonesian.
 - **Honorifics**: default **Localize** (田中さん → "Pak Tanaka", or just the name where that fits better); option **Keep** for fansub style ("Tanaka-san").
 - **Profanity**: default **Keep** (faithful register), option Soften. See below.
 - **Condense long lines**: optional, off by default. When on, the LLM shortens only lines that break the reading-speed limit.
@@ -137,7 +144,8 @@ Next:
 1. ~~Startup test after the reboot~~ — passed 2026-12-17: `/api/system` shows the RTX 3090 (driver 595.112, torch 2.14.1+cu130, CUDA 13.0).
 2. ~~Media module~~ — done 2026-12-17: `app/media.py` (probe, track pick, channel mode, timeline offset, FLAC extraction with `SUBBER_*` tags, validation, standard-format check). `tests/test_media.py`: 13 tests incl. all spec acceptance tests, pass with ffmpeg 8.0.1. Run: `source env.sh && python -m pytest -q`.
 3. ~~Frontend shell~~ — done 2026-12-17: `web/` (Preact 11.3 + htm 3.1, vendored by `tools/vendor.sh`): top bar with live GPU/VRAM, project sidebar (`/api/projects`), drop zone, New job dialog (options only; "Add to queue" disabled until step 4). Checked in headless Chromium with `tools/ui_check.py` (no console errors, dialog behaviour, phone width).
-4. Job queue + ASR adapter (kotoba-whisper v2 first) + VAD; download first test material (FLEURS, JVNV).
+4. ~~Job queue + ASR + VAD~~ — done 2026-12-17: upload (raw body, streamed) → draft project with track list → options → queue (one worker thread, resumable stages extract/vad/asr) → lines → SRT/VTT download; live updates over WebSocket. Silero VAD batched on the GPU (~1600× realtime); kotoba-whisper v2.0: CER 7.9 % on 100 FLEURS clips joined into 24 min, all 216 lines timed inside their clip, 252× realtime. `tools/asr_eval.py`, `tools/make_samples.py` (synthetic 5.1 film), `tools/ui_check.py --sample` (end-to-end in the browser).
+4b. ASR model comparison on the same eval (whisper-large-v3, anime-whisper, Qwen3-ASR, Haas-ja) — user asked whether a better model than kotoba exists.
 5. Editor, export (SRT/VTT/ASS), then translation adapters and the blind JA→ID comparison.
 
 ## Open questions

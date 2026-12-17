@@ -143,3 +143,34 @@ dialog.modal::backdrop { background: rgba(5, 6, 8, .72); }
 }
 .segmented button[aria-checked="true"] { background: var(--segment-on); color: var(--text); font-weight: 600; }
 .segmented button:disabled { opacity: .45; cursor: not-allowed; }
+
+/* ---------- step 4: jobs ---------- */
+.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.accent { color: var(--accent-soft); }
+.meter.wide { width: 100%; }
+.tracks { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 8px; }
+.tracks legend { padding: 0; margin-bottom: 8px; }
+.track {
+  display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 14px;
+  border: 1px solid var(--border); border-radius: 8px; cursor: pointer;
+}
+.track.on { border-color: var(--accent); background: var(--surface-3); }
+.track input { accent-color: var(--accent); }
+.project-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px; }
+.project-head .title { margin: 0; font-size: 22px; letter-spacing: -0.01em; }
+.facts { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--text-2); font-size: 13px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+a.btn { text-decoration: none; color: inherit; }
+a.btn.primary { color: var(--on-accent); }
+.panel { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.stages { display: flex; flex-wrap: wrap; gap: 8px; }
+.stage { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-3); font-size: 12px; }
+.stage.active { border-color: var(--accent); color: var(--accent-soft); }
+.stage.done { color: var(--ok); border-color: #2E5B42; }
+.table-wrap { padding: 0; overflow: auto; max-height: calc(100vh - 220px); }
+table.lines { width: 100%; min-width: 560px; border-collapse: collapse; }
+table.lines th { position: sticky; top: 0; background: var(--surface); text-align: left; color: var(--text-3); font-size: 12px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: .05em; padding: 10px 12px; }
+table.lines td { padding: 8px 12px; border-top: 1px solid var(--border); vertical-align: top; }
+table.lines td:nth-child(1) { width: 52px; }
+table.lines td:nth-child(2), table.lines td:nth-child(3) { width: 120px; white-space: nowrap; }

@@ -7,16 +7,19 @@ Fails (exit 1) on console errors, failed requests or missing UI elements.
 from __future__ import annotations
 
 import argparse
+import time
 import sys
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default="http://localhost:8199")
     ap.add_argument("--shots", type=Path, default=None, help="folder for screenshots")
+    ap.add_argument("--sample", type=Path, default=None,
+                    help="media file to upload and transcribe (e.g. testdata/samples/film-ja.mkv)")
     args = ap.parse_args()
 
     problems: list[str] = []
@@ -39,21 +42,22 @@ def main() -> int:
         page.get_by_role("button", name="New job").click()
         dialog = page.get_by_role("dialog", name="New job")
         dialog.wait_for()
-        for name in ("Target language", "Style note"):
-            if not dialog.get_by_text(name).first.is_visible():
-                problems.append(f"dialog: '{name}' not visible")
-        if args.shots:
-            page.screenshot(path=str(args.shots / "2-new-job.png"), full_page=True)
-
-        dialog.get_by_role("radio", name="Japanese only").click()
-        if dialog.get_by_text("Target language").count():
-            problems.append("dialog: translation fields still shown with 'Japanese only'")
-        dialog.get_by_role("radio", name="Translate").click()
-        dialog.get_by_role("radio", name="Keep (fansub)").click()
-        if not dialog.get_by_text("Tanaka-san stays Tanaka-san").is_visible():
-            problems.append("dialog: honorifics hint did not update")
         if not dialog.get_by_role("button", name="Add to queue").is_disabled():
-            problems.append("dialog: 'Add to queue' should be disabled in this build")
+            problems.append("dialog: 'Add to queue' should be disabled before a file is chosen")
+        page.wait_for_timeout(500)  # options load
+        for label in ("Model", "Source language"):
+            sel = dialog.locator("select").nth(("Model", "Source language").index(label))
+            if sel.evaluate("el => el.selectedIndex") < 0 or not sel.evaluate("el => el.options[el.selectedIndex]?.text"):
+                problems.append(f"dialog: '{label}' select shows nothing")
+            else:
+                print(f"{label}:", sel.evaluate("el => el.options[el.selectedIndex].text"))
+        if args.shots:
+            page.screenshot(path=str(args.shots / "2-new-job.png"))
+
+        if args.sample:
+            run_job(page, dialog, args, problems)
+            page.get_by_role("button", name="New job").click()
+            dialog.wait_for()
 
         page.keyboard.press("Escape")
         page.wait_for_timeout(200)
@@ -79,6 +83,42 @@ def main() -> int:
         print("PROBLEM:", line)
     print("OK" if not problems else f"{len(problems)} problem(s)")
     return 1 if problems else 0
+
+
+def run_job(page, dialog, args, problems: list[str]) -> None:
+    """Upload a sample through the dialog, start it, wait for the subtitles."""
+    dialog.locator('input[type="file"]').set_input_files(str(args.sample))
+    dialog.get_by_text("Audio track").wait_for(timeout=60_000)
+    checked = dialog.locator(".track.on").inner_text()
+    print("suggested track:", checked.replace("\n", " "))
+    if "jpn" not in checked:
+        problems.append(f"job: Japanese track not suggested ({checked!r})")
+    center = dialog.get_by_role("radio", name="Center")
+    try:
+        expect(center).to_have_attribute("aria-checked", "true", timeout=3000)
+    except AssertionError:
+        problems.append("job: center channel not chosen for a 5.1 track")
+    if args.shots:
+        page.screenshot(path=str(args.shots / "4-dialog-uploaded.png"))
+    dialog.get_by_role("button", name="Add to queue").click()
+    dialog.wait_for(state="hidden")
+    t0 = time.monotonic()
+    page.get_by_role("link", name="Download SRT").wait_for(timeout=600_000)
+    print(f"job done in {time.monotonic() - t0:.1f} s")
+    rows = page.locator("table.lines tbody tr").count()
+    print("lines:", rows)
+    if rows < 5:
+        problems.append(f"job: only {rows} subtitle lines")
+    if args.shots:
+        page.screenshot(path=str(args.shots / "5-project.png"))
+    with page.expect_download() as dl:
+        page.get_by_role("link", name="Download SRT").click()
+    d = dl.value
+    print("download:", d.suggested_filename)
+    text = Path(d.path()).read_text(encoding="utf-8")
+    print("SRT head:", text[:160].replace("\n", " | "))
+    if not text.startswith("1\n") or "-->" not in text:
+        problems.append("job: downloaded SRT looks wrong")
 
 
 if __name__ == "__main__":

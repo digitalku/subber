@@ -20,7 +20,8 @@ from . import __version__
 
 SUBBER_FORMAT = "1"
 STANDARD_RATE = 16000
-JAPANESE_TAGS = {"jpn", "ja"}
+LANGUAGE_TAGS = {"ja": {"jpn", "ja"}, "en": {"eng", "en"}, "id": {"ind", "id"}}
+JAPANESE_TAGS = LANGUAGE_TAGS["ja"]
 CHANNEL_MODES = ("center", "downmix", "left", "right")
 OUTPUT_MODES = ("standard", "source")
 
@@ -54,7 +55,11 @@ class AudioTrack:
 
     @property
     def is_japanese(self) -> bool:
-        return self.language.lower() in JAPANESE_TAGS
+        return self.matches("ja")
+
+    def matches(self, language: str) -> bool:
+        """language: ISO 639-1 code (ja, en, ...); tracks use 639-2 (jpn, eng) or 639-1 tags."""
+        return self.language.lower() in LANGUAGE_TAGS.get(language, {language})
 
 
 @dataclass
@@ -158,22 +163,26 @@ def probe(path: str | Path) -> MediaInfo:
 
 # ---------------------------------------------------------------- decisions
 
-def pick_track(info: MediaInfo) -> AudioTrack:
-    """Spec order: first Japanese non-commentary track, else default, else first."""
+def pick_track(info: MediaInfo, language: str = "ja") -> AudioTrack:
+    """Spec order: first non-commentary track in the source language (Japanese by default),
+    else the default track, else the first one."""
     if not info.tracks:
         raise MediaError(f"{info.path.name} has no audio track")
-    for t in info.tracks:
-        if t.is_japanese and not t.is_commentary:
-            return t
+    for t in candidates(info, language):
+        return t
     for t in info.tracks:
         if t.default:
             return t
     return info.tracks[0]
 
 
+def candidates(info: MediaInfo, language: str = "ja") -> list[AudioTrack]:
+    """Non-commentary tracks in the language; more than one means the user should choose."""
+    return [t for t in info.tracks if t.matches(language) and not t.is_commentary]
+
+
 def japanese_candidates(info: MediaInfo) -> list[AudioTrack]:
-    """Japanese non-commentary tracks; more than one means the user should choose."""
-    return [t for t in info.tracks if t.is_japanese and not t.is_commentary]
+    return candidates(info, "ja")
 
 
 def default_channel_mode(track: AudioTrack) -> str:
