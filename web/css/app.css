@@ -174,3 +174,24 @@ table.lines th { position: sticky; top: 0; background: var(--surface); text-alig
 table.lines td { padding: 8px 12px; border-top: 1px solid var(--border); vertical-align: top; }
 table.lines td:nth-child(1) { width: 52px; }
 table.lines td:nth-child(2), table.lines td:nth-child(3) { width: 120px; white-space: nowrap; }
+
+/* ---------- step 5: translation ---------- */
+.picklist { display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow: auto; }
+.pick {
+  display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 12px;
+  border: 1px solid var(--border); border-radius: 8px; cursor: pointer;
+}
+.pick.on { border-color: var(--accent); background: var(--surface-3); }
+.pick input { accent-color: var(--accent); width: 16px; height: 16px; }
+.tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.tag { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--border); color: var(--text-2); }
+.tag.ok { color: var(--ok); border-color: #2E5B42; }
+.tag.err { color: var(--danger-text); border-color: #6b2e2e; }
+.tr-panel { gap: 10px; }
+.tr-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tr-tab { background: none; border: 1px solid var(--border); color: var(--text-2); border-radius: 999px;
+  padding: 4px 12px; min-height: 32px; font: inherit; font-weight: 600; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.tr-tab.on { border-color: var(--accent); color: var(--text); }
+td.italic { font-style: italic; }
+td.text { white-space: pre-line; }
+textarea.input { resize: vertical; min-height: 56px; font: inherit; }

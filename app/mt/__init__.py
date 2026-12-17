@@ -1,35 +1,53 @@
-"""Translation models (local LLMs). Engines arrive in a later step; this registry already
-drives the New job dialog, so the target languages offered follow the chosen model.
+"""Translation models (local LLMs in GGUF format, run by llama.cpp's llama-server on the GPU).
+
+Each model declares its target languages, so the UI offers only what the model supports.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from pathlib import Path
 
 from ..asr import whisper_languages
+from ..config import MODELS_DIR
 
 MULTILINGUAL = "*"
+
+# Hy-MT3 language list (model card, "Supported Languages"); the main film languages are enough here.
+HY_MT3_LANGUAGES = (
+    "id", "en", "ja", "zh", "ko", "th", "vi", "ms", "tl", "fr", "de", "es", "pt", "it", "ru", "ar", "hi",
+    "tr", "nl", "pl", "uk", "cs", "sv", "fi", "da", "no", "el", "he", "hu", "ro", "fa", "ur", "bn", "km", "my",
+)
 
 
 @dataclass(frozen=True)
 class MtModel:
     id: str
     label: str
-    repo: str                       # Hugging Face repo; empty until verified with the adapter
+    repo: str                       # Hugging Face repo of the GGUF file
+    file: str                       # GGUF file name
+    folder: str                     # under models/mt/
     languages: tuple[str, ...]      # target languages, or (MULTILINGUAL,)
     vram_gb: float
+    prompt: str = "chat"            # "chat" (system + instructions) or "hymt" (Hy-MT instruction format)
+    sampling: dict = field(default_factory=dict)
+    parallel: int = 4               # llama-server slots (contiguous parts of a file translated at once)
     note: str = ""
 
     @property
+    def path(self) -> Path:
+        return MODELS_DIR / "mt" / self.folder / self.file
+
+    @property
     def installed(self) -> bool:
-        return False  # no translation engine yet
+        return self.path.is_file()
 
     def target_options(self, source: str | None = None) -> list[dict]:
-        names = whisper_languages() | {"id": "Indonesian", "en": "English"}
+        names = whisper_languages() | {"id": "Indonesian", "en": "English", "tl": "Filipino"}
         if MULTILINGUAL in self.languages:
             codes = sorted(names, key=lambda c: names[c])
         else:
-            codes = list(self.languages)
+            codes = sorted(self.languages, key=lambda c: names.get(c, c))
         return [{"id": c, "label": names.get(c, c)} for c in codes if c != source]
 
     def to_dict(self) -> dict:
@@ -37,13 +55,19 @@ class MtModel:
                 "vram_gb": self.vram_gb, "languages": self.target_options(), "note": self.note}
 
 
-# Language lists to verify against each model card when its adapter is added.
 MODELS = [
-    MtModel("gemma-4-31b", "Gemma 4 31B (Q4)", "google/gemma-4-31B-it", (MULTILINGUAL,), 19,
-            note="Google lists 140+ languages; quality varies by language."),
-    MtModel("gemma-4-26b-moe", "Gemma 4 26B MoE (Q4)", "", (MULTILINGUAL,), 16),
-    MtModel("hy-mt2-30b-a3b", "Hy-MT2 30B-A3B", "", ("id", "en", "ja", "zh", "ko"), 18,
-            note="Dedicated translation model; language list to be checked against its model card."),
+    MtModel("gemma-4-31b", "Gemma 4 31B (QAT Q4)", "google/gemma-4-31B-it-qat-q4_0-gguf",
+            "gemma-4-31B_q4_0-it.gguf", "gemma-4-31b-qat", (MULTILINGUAL,), 21,
+            sampling={"temperature": 0.3, "top_p": 0.95, "top_k": 64},
+            note="General model, follows style instructions well. Slowest of the three."),
+    MtModel("hy-mt3-30b-a3b", "Hy-MT3 30B-A3B (Q4)", "tencent/Hy-MT3-30B-A3B-GGUF",
+            "Hy-MT3-30B-A3B-Q4_K_M.gguf", "hy-mt3-30b-a3b", HY_MT3_LANGUAGES, 21, prompt="hymt",
+            sampling={"temperature": 0.7, "top_p": 1.0, "top_k": -1, "repeat_penalty": 1.0},
+            note="Dedicated translation model (Tencent); only 3B active, fast."),
+    MtModel("hy-mt3-7b", "Hy-MT3 7B (Q4)", "tencent/Hy-MT3-7B-GGUF",
+            "Hy-MT3-7B-Q4_K_M.gguf", "hy-mt3-7b", HY_MT3_LANGUAGES, 7, prompt="hymt",
+            sampling={"temperature": 0.7, "top_p": 0.6, "top_k": 20, "repeat_penalty": 1.05},
+            note="Small dedicated translation model; fastest, least nuance."),
 ]
 
 
@@ -52,3 +76,7 @@ def get_model(model_id: str) -> MtModel:
         if m.id == model_id:
             return m
     raise KeyError(f"Unknown translation model: {model_id}")
+
+
+def language_name(code: str) -> str:
+    return (whisper_languages() | {"id": "Indonesian", "en": "English", "tl": "Filipino"}).get(code, code)

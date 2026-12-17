@@ -5,6 +5,7 @@ import { Sidebar } from "./components/Sidebar.js";
 import { EmptyState } from "./components/EmptyState.js";
 import { NewJobDialog } from "./components/NewJobDialog.js";
 import { ProjectView } from "./components/ProjectView.js";
+import { TranslateDialog } from "./components/TranslateDialog.js";
 
 function App() {
   const [projects, setProjects] = useState([]);
@@ -12,6 +13,8 @@ function App() {
   const [activeId, setActiveId] = useState(() => location.hash.slice(1) || null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [file, setFile] = useState(null);
+  const [translateFor, setTranslateFor] = useState(null); // null = closed; [] or [ids] = open
+  const [notice, setNotice] = useState("");
 
   useEffect(() => {
     const load = () => api.projects()
@@ -41,18 +44,28 @@ function App() {
 
   return html`
     <div class="app">
-      <${TopBar} onNewJob=${() => openDialog()} />
+      <${TopBar} onNewJob=${() => openDialog()} onTranslate=${() => setTranslateFor(activeId ? [activeId] : [])} />
       <div class="body">
         <${Sidebar} projects=${visible} error=${projectsError} activeId=${activeId} onSelect=${setActiveId} />
         <main class="main">
+          ${notice && html`<div class="banner" role="status">${notice}
+            <button type="button" class="btn ghost" style="margin-left:8px" onClick=${() => setNotice("")}>OK</button></div>`}
           ${active
             ? html`<${ProjectView} key=${active.id} id=${active.id} summary=${active}
+                     onTranslate=${(id) => setTranslateFor([id])}
                      onDeleted=${(id) => { setProjects((l) => l.filter((p) => p.id !== id)); setActiveId(null); }} />`
             : html`<${EmptyState} onFile=${openDialog} onNewJob=${() => openDialog()} />`}
         </main>
       </div>
       <${NewJobDialog} open=${dialogOpen} file=${file} onFile=${setFile} onClose=${closeDialog}
         onStarted=${(id) => { closeDialog(); setActiveId(id); }} />
+      <${TranslateDialog} open=${translateFor !== null} projects=${visible} preselect=${translateFor}
+        onClose=${() => setTranslateFor(null)}
+        onQueued=${(r) => {
+          setTranslateFor(null);
+          setNotice(`${r.queued.length} ${r.queued.length === 1 ? "project" : "projects"} added to the translation queue`
+            + (r.skipped.length ? `; ${r.skipped.length} skipped (already translated or in the queue).` : "."));
+        }} />
     </div>`;
 }
 

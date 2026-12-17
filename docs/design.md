@@ -100,6 +100,15 @@ input → ffmpeg (standard format, or source quality if vocal separation) → [v
 - The system prompt frames the task as film subtitle translation of fiction and asks to keep tone and profanity.
 - Detect refusals and sanitizing: line count mismatch, refusal phrases, or empty lines → retry the batch, then fall back to another model. Decensored (abliterated/"heretic") variants are **optional only**: added as an extra adapter only if testing shows the normal models keep softening.
 
+## Translation workflow (decided 2026-12-17)
+- **Transcription and translation are separate steps.** A New job only transcribes (or imports a subtitle file). Translation runs from **Translate…**, for one or many finished projects at once; the queue keeps the translation model loaded while consecutive tasks use the same model, so a batch of films loads the ~18 GB model once. Reasons: the transcript can be corrected first, and a project can be translated again (another language or model) without transcribing again.
+- A project can hold several translations: `tr-<lang>.json` next to `lines.json`; export picks original, one translation, or bilingual.
+- **Subtitle import** (SRT, WebVTT, ASS/SSA) is in v1 now (the user asked for it): timing kept as is, encoding detected (UTF-8/16, Shift-JIS, GB18030, cp1252), whole-line italics and top position kept and re-applied to the translation, language guessed from the text and confirmed in the dialog. Imported subtitles cannot be transcribed (no audio).
+- **Runtime: llama.cpp** (`llama-server`, prebuilt Ubuntu CUDA build in `bin/llama/`, started as a child process only while translating, every layer on the GPU; the start fails if the log shows no CUDA offload). All candidates ship official GGUF files.
+- **Candidates** (Q4, ~5–20 GB): Gemma 4 31B IT QAT (Google's official 4-bit QAT GGUF), Hy-MT3 30B-A3B (Tencent, dedicated translation model, Nov 2026, replaces Hy-MT2), Hy-MT3 7B (small). Default after the blind JA→ID comparison on `tests/fixtures/dialogue-ja.srt` (original dialogue written for Subber: casual, polite, honorifics, rough/profane, split sentences, two-speaker line).
+- **How a file is translated**: batches of 24 lines with the previous 8 lines (source + translation) and the next 4 as context; output constrained by a JSON schema with exactly one key per line (lines can't be merged, dropped or split); refusals, empty or untranslated lines → retry with higher temperature, then split the batch; the file is cut into 4 contiguous parts translated in parallel (llama-server slots); progress saved after every batch, so a restart resumes.
+- Prompt style per model: Gemma gets a system prompt with rules; Hy-MT models (no system prompt) get their own "background + translation tasks + source text" format.
+
 ## Subtitle line rules (proposed defaults, editable in Settings)
 Based on common professional practice (e.g. Netflix timed-text style guides):
 

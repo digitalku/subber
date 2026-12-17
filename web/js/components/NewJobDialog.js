@@ -6,6 +6,7 @@ import { Segmented } from "./Segmented.js";
 import { CloseIcon, FileIcon } from "./icons.js";
 
 // Steps: pick a file -> upload (progress) -> choose options -> Add to queue.
+// Subtitle files (SRT/VTT/ASS) are imported instead: confirm the language -> Import.
 export function NewJobDialog({ open, file, onFile, onClose, onStarted }) {
   const ref = useRef(null);
   const fileInput = useRef(null);
@@ -17,6 +18,7 @@ export function NewJobDialog({ open, file, onFile, onClose, onStarted }) {
   const [busy, setBusy] = useState(false);
   const [track, setTrack] = useState(null);
   const [channel, setChannel] = useState("downmix");
+  const [importLang, setImportLang] = useState("ja");
   const set = (key) => (value) => setJob((j) => ({ ...j, [key]: value }));
 
   useEffect(() => {
@@ -41,9 +43,12 @@ export function NewJobDialog({ open, file, onFile, onClose, onStarted }) {
   }, [file, open]);
 
   const asrModel = options?.asr_models.find((m) => m.id === job.asr_model);
-  const mtModels = options?.mt_models ?? [];
-  const mtModel = mtModels.find((m) => m.id === job.mt_model);
-  const mtInstalled = mtModels.some((m) => m.installed);
+  const isSub = draft?.kind === "subtitle";
+  const allLanguages = (options?.asr_models.find((m) => m.multilingual)?.languages ?? [])
+    .filter((l) => l.id !== "auto");
+  useEffect(() => {
+    if (isSub) setImportLang(draft.guessed_language && draft.guessed_language !== "und" ? draft.guessed_language : "ja");
+  }, [draft?.id]);
 
   // Keep the source language valid for the chosen model.
   useEffect(() => {
@@ -53,9 +58,9 @@ export function NewJobDialog({ open, file, onFile, onClose, onStarted }) {
   }, [asrModel?.id]);
 
   // Suggest the track that matches the source language; then a channel mode for it.
-  const tracks = draft?.media?.tracks ?? [];
+  const tracks = isSub ? [] : draft?.media?.tracks ?? [];
   useEffect(() => {
-    if (!draft) return;
+    if (!draft || isSub) return;
     const suggested = draft.suggested?.[job.source_language]
       ?? (tracks.find((t) => t.default) ?? tracks[0])?.index;
     setTrack(suggested);
@@ -69,7 +74,6 @@ export function NewJobDialog({ open, file, onFile, onClose, onStarted }) {
     ...m,
     disabled: (m.id === "center" && !current?.has_center) || ((m.id === "left" || m.id === "right") && current?.channels < 2),
   })), [current]);
-  const targets = (mtModel?.languages ?? []).filter((l) => l.id !== job.source_language);
 
   function discardDraft() {
     setDraft((d) => { if (d) api.remove(d.id).catch(() => {}); return null; });
@@ -83,11 +87,13 @@ export function NewJobDialog({ open, file, onFile, onClose, onStarted }) {
 
   async function submit(e) {
     e.preventDefault();
-    if (!draft || track == null) return;
+    if (!draft || (!isSub && track == null)) return;
     setBusy(true);
     setError("");
     try {
-      const p = await api.start(draft.id, { ...job, track_index: track, channel_mode: channel });
+      const p = isSub
+        ? await api.importDone(draft.id, importLang)
+        : await api.start(draft.id, { ...job, track_index: track, channel_mode: channel });
       setDraft(null);
       onStarted(p.id);
     } catch (err) {
@@ -97,7 +103,7 @@ export function NewJobDialog({ open, file, onFile, onClose, onStarted }) {
     }
   }
 
-  const ready = draft && track != null && asrModel?.installed && !busy;
+  const ready = draft && !busy && (isSub ? Boolean(importLang) : track != null && asrModel?.installed);
 
   return html`
     <dialog ref=${ref} class="modal" aria-labelledby="nj-title" onCancel=${(e) => { e.preventDefault(); close(); }}>
@@ -121,16 +127,31 @@ export function NewJobDialog({ open, file, onFile, onClose, onStarted }) {
                       ? html`<span class="hint">Uploading ${formatBytes(file.size)} · ${Math.round(uploading * 100)}%</span>
                              <div class="meter wide"><div style=${{ width: `${uploading * 100}%` }}></div></div>`
                       : draft
-                        ? html`<span class="hint">${formatBytes(file.size)} · ${formatDuration(draft.media.duration)}
+                        ? isSub
+                          ? html`<span class="hint">Subtitle file · ${draft.line_count} lines · ${formatDuration(draft.media.duration)} · ${draft.encoding}</span>`
+                          : html`<span class="hint">${formatBytes(file.size)} · ${formatDuration(draft.media.duration)}
                             ${draft.media.converter ? " · SubberConverter file" : draft.media.has_video ? " · video" : " · audio"}</span>`
                         : html`<span class="hint">${formatBytes(file.size)}</span>`}
                   </span>
                   <button type="button" class="btn" disabled=${uploading != null} onClick=${() => fileInput.current.click()}>Change</button>
                 </div>`
-              : html`<button type="button" class="btn" onClick=${() => fileInput.current.click()}>Choose a video or audio file</button>`}
+              : html`<button type="button" class="btn" onClick=${() => fileInput.current.click()}>Choose a video, audio or subtitle file</button>`}
           </div>
 
-          <div class="section">
+          ${isSub && html`
+            <div class="section">
+              <span class="label-caps">Subtitle import</span>
+              <label class="field">Language of the subtitles
+                <select class="input" value=${importLang} onChange=${(e) => setImportLang(e.currentTarget.value)}>
+                  ${allLanguages.map((l) => html`<option value=${l.id} selected=${l.id === importLang}>${l.label}</option>`)}
+                </select>
+                <span class="hint">${draft.guessed_language && draft.guessed_language !== "und"
+                  ? "Guessed from the text; change it if it is wrong." : "Could not guess the language; please choose it."}</span>
+              </label>
+              <span class="hint">Timing is kept as it is. Translate it afterwards with the Translate… button.</span>
+            </div>`}
+
+          ${!isSub && html`<div class="section">
             <span class="label-caps">Speech recognition</span>
             <div class="grid2">
               <label class="field">Model
@@ -160,9 +181,9 @@ export function NewJobDialog({ open, file, onFile, onClose, onStarted }) {
                   : "Not available yet."}</span>
               </span>
             </label>
-          </div>
+          </div>`}
 
-          ${draft && html`
+          ${draft && !isSub && html`
             <div class="section">
               <span class="label-caps">Audio</span>
               ${tracks.length > 1 && job.source_language === "auto" && html`
@@ -187,26 +208,8 @@ export function NewJobDialog({ open, file, onFile, onClose, onStarted }) {
                   <span class="hint">${CHANNEL_MODES.find((m) => m.id === channel)?.hint}</span>`}
             </div>`}
 
-          <div class="section">
-            <span class="label-caps">Translation</span>
-            <${Segmented} label="Translation" value=${job.translate ? "on" : "off"}
-              options=${[{ id: "off", label: "No translation" }, { id: "on", label: "Translate", disabled: !mtInstalled }]}
-              onChange=${(v) => set("translate")(v === "on")} />
-            ${!mtInstalled && html`<span class="hint">No translation model is installed yet. Subtitles are made in the source language; translation comes in a later step.</span>`}
-            ${job.translate && html`
-              <div class="grid2">
-                <label class="field">Model
-                  <select class="input" value=${job.mt_model} onChange=${(e) => set("mt_model")(e.currentTarget.value)}>
-                    ${mtModels.map((m) => html`<option value=${m.id} selected=${m.id === job.mt_model} disabled=${!m.installed}>${m.label}</option>`)}
-                  </select>
-                </label>
-                <label class="field">Target language
-                  <select class="input" value=${job.target_language} onChange=${(e) => set("target_language")(e.currentTarget.value)}>
-                    ${targets.map((l) => html`<option value=${l.id} selected=${l.id === job.target_language}>${l.label}</option>`)}
-                  </select>
-                </label>
-              </div>`}
-          </div>
+          ${!isSub && html`<p class="hint" style="margin:0">Translation is a separate step: when transcription is done,
+            use Translate… to translate one or many projects at once.</p>`}
 
           ${error && html`<div class="banner error" role="alert">${error}</div>`}
         </div>
@@ -214,7 +217,7 @@ export function NewJobDialog({ open, file, onFile, onClose, onStarted }) {
         <div class="modal-foot">
           <span class="grow"></span>
           <button type="button" class="btn" onClick=${close}>Cancel</button>
-          <button type="submit" class="btn primary" disabled=${!ready}>${busy ? "Adding…" : "Add to queue"}</button>
+          <button type="submit" class="btn primary" disabled=${!ready}>${busy ? "Adding…" : isSub ? "Import" : "Add to queue"}</button>
         </div>
       </form>
     </dialog>`;

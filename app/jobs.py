@@ -1,8 +1,12 @@
-"""Job queue: one worker thread runs one job at a time, stage by stage.
+"""Job queue: one worker thread runs one task at a time.
 
-Stages: extract (ffmpeg) -> vad (Silero, GPU) -> asr (GPU) -> lines.
-Each stage writes its result into the project folder, so a job interrupted by a
-restart continues from the last finished stage.
+Tasks:
+- ("transcribe", pid): extract (ffmpeg) -> vad (Silero, GPU) -> asr (GPU) -> lines.
+  Each stage writes its result into the project folder, so a job interrupted by a
+  restart continues from the last finished stage.
+- ("translate", pid, lang): translate lines.json into tr-<lang>.json with a local LLM.
+  The translation model stays loaded while the next queued task uses the same model,
+  so translating many projects in a row loads it only once.
 """
 
 from __future__ import annotations
@@ -18,7 +22,9 @@ import traceback
 
 import soundfile as sf
 
-from . import asr, media, projects, vad
+from . import asr, media, mt, projects, vad
+from .mt.translate import TranslateOptions, Translator
+from .subtitles import Line
 from .subtitles import cleanup
 
 log = logging.getLogger("subber.jobs")
@@ -61,48 +67,136 @@ events = Events()
 
 class Worker:
     def __init__(self) -> None:
-        self.q: queue.Queue[str] = queue.Queue()
-        self.current: str | None = None
+        self.q: queue.Queue[tuple] = queue.Queue()
+        self.current: tuple | None = None
+        self.translator: Translator | None = None
         self.thread = threading.Thread(target=self._run, name="subber-worker", daemon=True)
 
     def start(self) -> None:
-        # Jobs left queued or running by a previous run continue where they stopped.
+        # Tasks left queued or running by a previous run continue where they stopped.
         # Drafts (uploaded but never started) older than a day are removed.
         cutoff = (_dt.datetime.now().astimezone() - _dt.timedelta(days=1)).isoformat(timespec="seconds")
-        for p in sorted(projects.all_projects(), key=lambda p: p.get("queued_at", "")):
+        pending = []
+        for p in projects.all_projects():
             if p.get("state") == "draft" and p.get("created", "") < cutoff:
                 projects.delete(p["id"])
-            elif p.get("state") in ("queued", "running"):
+                continue
+            if p.get("state") in ("queued", "running"):
                 projects.update(p["id"], state="queued", status="Waiting in queue")
-                self.q.put(p["id"])
+                pending.append((p.get("queued_at", ""), ("transcribe", p["id"])))
+            for lang, t in (p.get("translations") or {}).items():
+                if t.get("state") in ("queued", "running"):
+                    projects.update_translation(p["id"], lang, state="queued", status="Waiting in queue")
+                    pending.append((t.get("queued_at", ""), ("translate", p["id"], lang)))
+        for _, task in sorted(pending):
+            self.q.put(task)
         self.thread.start()
 
     def enqueue(self, pid: str) -> None:
-        self.q.put(pid)
+        self.q.put(("transcribe", pid))
+
+    def enqueue_translation(self, pid: str, lang: str) -> None:
+        self.q.put(("translate", pid, lang))
 
     def queue_info(self) -> dict:
-        return {"running": self.current, "waiting": self.q.qsize()}
+        return {"running": self.current[1] if self.current else None, "waiting": self.q.qsize()}
 
     # -------------------------------------------------------------- internals
 
     def _run(self) -> None:
         while True:
-            pid = self.q.get()
             try:
-                p = projects.load(pid)
-            except KeyError:
-                continue  # deleted while waiting
-            if p.get("state") != "queued":
+                task = self.q.get(timeout=3)
+            except queue.Empty:
+                self._unload_translator()  # nothing more to translate: free the GPU
                 continue
-            self.current = pid
+            self.current = task
             try:
-                self._process(pid)
-            except Exception as e:  # noqa: BLE001 - report every failure on the project
-                log.error("Job %s failed:\n%s", pid, traceback.format_exc())
-                self._set(pid, state="error", status=f"Error: {e}", stage=None, progress=None, error=str(e))
+                if task[0] == "transcribe":
+                    self._unload_translator()
+                    self._run_transcribe(task[1])
+                else:
+                    self._run_translate(task[1], task[2])
             finally:
                 self.current = None
                 vad.unload()
+
+    def _unload_translator(self) -> None:
+        if self.translator is not None:
+            self.translator.unload()
+            self.translator = None
+
+    def _run_transcribe(self, pid: str) -> None:
+        try:
+            p = projects.load(pid)
+        except KeyError:
+            return  # deleted while waiting
+        if p.get("state") != "queued":
+            return
+        try:
+            self._process(pid)
+        except Exception as e:  # noqa: BLE001 - report every failure on the project
+            log.error("Job %s failed:\n%s", pid, traceback.format_exc())
+            self._set(pid, state="error", status=f"Error: {e}", stage=None, progress=None, error=str(e))
+
+    def _run_translate(self, pid: str, lang: str) -> None:
+        try:
+            p = projects.load(pid)
+        except KeyError:
+            return
+        t = (p.get("translations") or {}).get(lang)
+        if not t or t.get("state") != "queued":
+            return
+        try:
+            self._translate(p, lang, t)
+        except Exception as e:  # noqa: BLE001
+            log.error("Translation %s/%s failed:\n%s", pid, lang, traceback.format_exc())
+            self._unload_translator()
+            self._set_tr(pid, lang, state="error", status=f"Error: {e}", progress=None, error=str(e))
+
+    def _set_tr(self, pid: str, lang: str, **changes) -> dict:
+        p = projects.update_translation(pid, lang, **changes)
+        events.publish({"type": "project", "project": projects.summary(p)})
+        return p
+
+    def _translate(self, p: dict, lang: str, t: dict) -> None:
+        pid = p["id"]
+        model = mt.get_model(t["model"])
+        lines = [Line(**d) for d in projects.read_json(pid, "lines.json", [])]
+        if not lines:
+            raise RuntimeError("This project has no subtitle lines to translate.")
+        saved = projects.read_json(pid, f"tr-{lang}.json")
+        done: list[str | None] = [None] * len(lines)
+        if saved and saved.get("model") == model.id and len(saved.get("lines", [])) == len(lines):
+            done = saved["lines"]
+        self._set_tr(pid, lang, state="running", progress=_frac(done), error=None,
+                     status="Loading translation model", started_at=projects.now())
+        if self.translator is None or self.translator.model.id != model.id:
+            self._unload_translator()
+            self.translator = Translator(model)
+            self.translator.load()
+        o = t.get("options", {})
+        opts = TranslateOptions(target=lang, source=p.get("language") or "auto",
+                                honorifics=o.get("honorifics", "localize"), profanity=o.get("profanity", "keep"),
+                                condense=bool(o.get("condense")), style_note=o.get("style_note", ""))
+        t0 = time.monotonic()
+        last = [0.0]
+        name = mt.language_name(lang)
+
+        def on_batch(cur: list[str | None]) -> None:
+            projects.write_json(pid, f"tr-{lang}.json", {"model": model.id, "lines": cur})
+            if time.monotonic() - last[0] > 0.5:
+                last[0] = time.monotonic()
+                f = _frac(cur)
+                self._set_tr(pid, lang, progress=round(f, 3), status=f"Translating to {name} · {f:.0%}")
+
+        self._set_tr(pid, lang, status=f"Translating to {name} · {_frac(done):.0%}")
+        done = self.translator.translate(lines, opts, done, on_batch)
+        projects.write_json(pid, f"tr-{lang}.json", {"model": model.id, "lines": done})
+        missing = sum(1 for x in done if not x)
+        status = f"{name} · {len(lines)} lines" + (f" · {missing} untranslated" if missing else "")
+        self._set_tr(pid, lang, state="done", progress=None, status=status, finished_at=projects.now(),
+                     seconds=round(time.monotonic() - t0, 1), untranslated=missing)
 
     def _set(self, pid: str, **changes) -> dict:
         p = projects.update(pid, **changes)
@@ -177,6 +271,10 @@ class Worker:
                   language=a["language"], line_count=len(lines),
                   status=f"Done · {lang_name} · {len(lines)} lines",
                   meta=_meta(duration, a["seconds"]))
+
+
+def _frac(done: list) -> float:
+    return sum(1 for x in done if x is not None) / len(done) if done else 1.0
 
 
 def _meta(duration: float, asr_seconds: float) -> str:

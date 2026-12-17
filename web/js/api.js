@@ -46,8 +46,11 @@ export const api = {
   project: (id) => request("GET", `/api/projects/${id}`),
   upload,
   start: (id, options) => request("POST", `/api/projects/${id}/start`, options),
+  importDone: (id, language) => request("POST", `/api/projects/${id}/import`, { language }),
+  translate: (body) => request("POST", "/api/translate", body),
   remove: (id) => request("DELETE", `/api/projects/${id}`),
-  exportUrl: (id, format, content = "src") => `/api/projects/${id}/export?format=${format}&content=${content}`,
+  exportUrl: (id, format, content = "src", lang = "") =>
+    `/api/projects/${id}/export?format=${format}&content=${content}${lang ? `&lang=${lang}` : ""}`,
 };
 
 // Live project updates over WebSocket; reconnects on its own.

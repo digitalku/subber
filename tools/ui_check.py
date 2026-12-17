@@ -20,6 +20,10 @@ def main() -> int:
     ap.add_argument("--shots", type=Path, default=None, help="folder for screenshots")
     ap.add_argument("--sample", type=Path, default=None,
                     help="media file to upload and transcribe (e.g. testdata/samples/film-ja.mkv)")
+    ap.add_argument("--subtitles", type=Path, default=None,
+                    help="subtitle file to import (e.g. tests/fixtures/dialogue-ja.srt)")
+    ap.add_argument("--translate", default=None, metavar="MODEL_ID",
+                    help="after importing --subtitles, translate them into Indonesian with this model")
     args = ap.parse_args()
 
     problems: list[str] = []
@@ -56,6 +60,11 @@ def main() -> int:
 
         if args.sample:
             run_job(page, dialog, args, problems)
+            page.get_by_role("button", name="New job").click()
+            dialog.wait_for()
+
+        if args.subtitles:
+            run_import(page, dialog, args, problems)
             page.get_by_role("button", name="New job").click()
             dialog.wait_for()
 
@@ -126,6 +135,53 @@ def run_job(page, dialog, args, problems: list[str]) -> None:
     print("SRT head:", text[:160].replace("\n", " | "))
     if not text.startswith("1\n") or "-->" not in text:
         problems.append("job: downloaded SRT looks wrong")
+
+
+def run_import(page, dialog, args, problems: list[str]) -> None:
+    """Import a subtitle file, then open Translate (and translate if --translate is given)."""
+    dialog.locator('input[type="file"]').set_input_files(str(args.subtitles))
+    dialog.get_by_text("Subtitle import").wait_for(timeout=30_000)
+    info = dialog.locator(".chip .hint").first.inner_text()
+    print("import:", info)
+    lang = dialog.locator("select").first.evaluate("el => el.value")
+    if lang != "ja":
+        problems.append(f"import: language guessed as {lang!r}, expected 'ja'")
+    if args.shots:
+        page.screenshot(path=str(args.shots / "6-import.png"))
+    dialog.get_by_role("button", name="Import").click()
+    dialog.wait_for(state="hidden")
+    page.locator("table.lines tbody tr").first.wait_for()
+    rows = page.locator("table.lines tbody tr").count()
+    print("imported lines:", rows)
+    if page.locator("td.italic").count() == 0:
+        problems.append("import: italic line lost")
+
+    page.locator(".project-head").get_by_role("button", name="Translate…").click()
+    tdlg = page.get_by_role("dialog", name="Translate")
+    tdlg.wait_for()
+    page.wait_for_timeout(500)
+    if tdlg.locator(".pick.on").count() != 1:
+        problems.append("translate: current project not preselected")
+    if args.shots:
+        page.screenshot(path=str(args.shots / "7-translate-dialog.png"))
+    if not args.translate:
+        tdlg.get_by_role("button", name="Cancel").click()
+        return
+    tdlg.locator("select").first.select_option(args.translate)
+    tdlg.locator("select").nth(1).select_option("id")
+    tdlg.get_by_role("button", name="Add to queue").click()
+    tdlg.wait_for(state="hidden")
+    t0 = time.monotonic()
+    page.get_by_role("link", name="Download ID SRT").wait_for(timeout=900_000)
+    print(f"translated in {time.monotonic() - t0:.1f} s")
+    if args.shots:
+        page.screenshot(path=str(args.shots / "8-translated.png"), full_page=True)
+    with page.expect_download() as dl:
+        page.get_by_role("link", name="Download ID SRT").click()
+    text = Path(dl.value.path()).read_text(encoding="utf-8")
+    print("download:", dl.value.suggested_filename)
+    if text.count("-->") != rows:
+        problems.append(f"translate: SRT has {text.count('-->')} cues, expected {rows}")
 
 
 if __name__ == "__main__":

@@ -20,6 +20,13 @@ export function Sidebar({ projects, error, activeId, onSelect }) {
             <span class="name">${p.name}</span>
             <span class="status"><span class=${"dot " + (p.state || "")}></span>${p.status}</span>
             ${p.meta && html`<span class="meta">${p.meta}</span>`}
+            ${Object.keys(p.translations ?? {}).length > 0 && html`
+              <span class="tags">${Object.entries(p.translations).map(([l, t]) => html`
+                <span class=${"tag " + (t.state === "done" ? "ok" : t.state === "error" ? "err" : "")}
+                      title=${t.status}>${l.toUpperCase()}${t.state === "done" ? " ✓"
+                        : t.state === "running" ? ` ${Math.round((t.progress ?? 0) * 100)}%`
+                        : t.state === "error" ? " !" : " …"}</span>`)}
+              </span>`}
           </button>`)}
       </nav>
       ${!error && projects.length === 0 && html`

@@ -56,3 +56,38 @@ def test_frontend_served_without_build():
         r = c.get(path)
         assert r.status_code == 200, path
     assert "javascript" in c.get("/vendor/preact.mjs").headers["content-type"]
+
+
+FIXTURE = __import__("pathlib").Path(__file__).parent / "fixtures" / "dialogue-ja.srt"
+
+
+def test_subtitle_import_and_export():
+    c = client()
+    r = c.post("/api/projects?filename=dialogue-ja.srt", content=FIXTURE.read_bytes())
+    assert r.status_code == 200, r.text
+    p = r.json()
+    assert p["kind"] == "subtitle" and p["state"] == "draft"
+    assert p["line_count"] == 40 and p["encoding"] == "cp932" and p["guessed_language"] == "ja"
+    # drafts are hidden until confirmed; confirm the import
+    r = c.post(f"/api/projects/{p['id']}/import", json={"language": "ja"})
+    assert r.status_code == 200 and r.json()["state"] == "done"
+    # transcription makes no sense for a subtitle import
+    r = c.post(f"/api/projects/{p['id']}/start", json={"track_index": 0, "channel_mode": "downmix"})
+    assert r.status_code in (400, 409)
+    srt = c.get(f"/api/projects/{p['id']}/export?format=srt").text
+    assert srt.count("-->") == 40 and "<i>（電話）もしもし" in srt
+    assert c.get(f"/api/projects/{p['id']}/export?format=srt&content=tr&lang=id").status_code == 404
+    c.delete(f"/api/projects/{p['id']}")
+
+
+def test_translate_validates_model_and_language():
+    c = client()
+    r = c.post("/api/translate", json={"projects": ["20260101-000000-abcd"], "target_language": "id",
+                                       "mt_model": "no-such-model"})
+    assert r.status_code == 400
+    from app import mt
+    missing = next((m for m in mt.MODELS if not m.installed), None)
+    if missing:
+        r = c.post("/api/translate", json={"projects": ["20260101-000000-abcd"], "target_language": "id",
+                                           "mt_model": missing.id})
+        assert r.status_code == 400 and "not installed" in r.json()["detail"]

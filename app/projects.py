@@ -6,6 +6,7 @@ audio.flac     extracted audio (16 kHz mono), unless the upload already was one
 vad.json       speech regions and ASR chunks
 asr.json       raw ASR segments
 lines.json     subtitle lines (what the editor shows and export writes)
+tr-<lang>.json translation into <lang>: {"model", "lines": [text or null, ...]} aligned to lines.json
 """
 
 from __future__ import annotations
@@ -68,6 +69,15 @@ def update(pid: str, **changes) -> dict:
         return save(p)
 
 
+def update_translation(pid: str, lang: str, **changes) -> dict:
+    """Change one entry of p["translations"][lang] (state, progress, status, ...)."""
+    with _lock:
+        p = load(pid)
+        entry = p.setdefault("translations", {}).setdefault(lang, {})
+        entry.update(changes)
+        return save(p)
+
+
 def delete(pid: str) -> None:
     shutil.rmtree(project_dir(pid), ignore_errors=True)
 
@@ -110,6 +120,11 @@ def summary(p: dict) -> dict:
         "stage": p.get("stage"),
         "progress": p.get("progress"),
         "meta": p.get("meta", ""),
+        "kind": p.get("kind", "media"),
+        "language": p.get("language"),
+        "line_count": p.get("line_count"),
+        "translations": {k: {f: v.get(f) for f in ("state", "status", "progress", "model")}
+                         for k, v in (p.get("translations") or {}).items()},
         "created": p.get("created", ""),
         "updated": p.get("updated", ""),
     }

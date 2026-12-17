@@ -4,7 +4,7 @@ import { LogoIcon, PlusIcon } from "./icons.js";
 
 const POLL_MS = 3000;
 
-export function TopBar({ onNewJob }) {
+export function TopBar({ onNewJob, onTranslate }) {
   const [sys, setSys] = useState(null);
   const [offline, setOffline] = useState(false);
 
@@ -46,6 +46,7 @@ export function TopBar({ onNewJob }) {
               <span class="mono">${gpu.vram_used_gb.toFixed(1)} / ${gpu.vram_total_gb.toFixed(0)} GB</span>
             </div>`
           : html`<div class="chip"><span class="muted">GPU</span> …</div>`}
+      <button type="button" class="btn" onClick=${onTranslate}>Translate…</button>
       <button type="button" class="btn primary" onClick=${onNewJob}><${PlusIcon} /> New job</button>
     </header>`;
 }
