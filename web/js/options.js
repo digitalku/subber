@@ -9,7 +9,7 @@ export const CHANNEL_MODES = [
 
 export const DEFAULT_JOB = {
   asr_model: "whisper-large-v3",
-  source_language: "ja",
+  source_language: "auto",
   vocal_separation: false,
   translate: false,
   target_language: "id",

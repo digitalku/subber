@@ -66,6 +66,7 @@ input → ffmpeg (standard format, or source quality if vocal separation) → [v
 
 ## Languages (decided 2026-12-17)
 - Subber is not Japanese-only. **The source language follows the ASR model**: a Japanese-only model (kotoba-whisper, anime-whisper) offers Japanese only; a multilingual model (whisper-large-v3) offers every Whisper language plus Auto-detect (majority vote of Whisper's language guess over the longest speech chunks).
+- Default source language: **Auto-detect** (decided 2026-12-17). With several audio tracks the dialog warns that Auto-detect uses the picked track (films often default to a dub); a Japanese-only model snaps the source to Japanese.
 - **Target languages follow the translation model** in the same way; the source language is never offered as a target.
 - Each model declares its languages in its registry entry (`app/asr/__init__.py`, `app/mt/__init__.py`); `/api/options` sends them to the UI.
 - The track picker prefers a track in the chosen source language; line-length rules use CJK limits for ja/zh/ko and Latin limits otherwise.

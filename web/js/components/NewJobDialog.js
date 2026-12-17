@@ -138,13 +138,16 @@ export function NewJobDialog({ open, file, onFile, onClose, onStarted }) {
                   ${options?.asr_models.map((m) => html`
                     <option value=${m.id} selected=${m.id === job.asr_model} disabled=${!m.installed}>${m.label}${m.installed ? "" : " (not installed)"}</option>`)}
                 </select>
+                ${asrModel?.note && html`<span class="hint">${asrModel.note}</span>`}
               </label>
               <label class="field">Source language
                 <select class="input" value=${job.source_language} disabled=${(asrModel?.languages.length ?? 0) < 2}
                         onChange=${(e) => set("source_language")(e.currentTarget.value)}>
                   ${asrModel?.languages.map((l) => html`<option value=${l.id} selected=${l.id === job.source_language}>${l.label}</option>`)}
                 </select>
-                <span class="hint">${asrModel?.multilingual ? "This model handles many languages." : "This model only supports this language."}</span>
+                <span class="hint">${job.source_language === "auto"
+                  ? "Detected once from the speech; the whole file is transcribed in that language."
+                  : asrModel?.multilingual ? "This model handles many languages." : "This model only supports this language."}</span>
               </label>
             </div>
             <label class="check">
@@ -162,6 +165,9 @@ export function NewJobDialog({ open, file, onFile, onClose, onStarted }) {
           ${draft && html`
             <div class="section">
               <span class="label-caps">Audio</span>
+              ${tracks.length > 1 && job.source_language === "auto" && html`
+                <div class="banner" role="note">This file has ${tracks.length} audio tracks. Auto-detect uses the track
+                  you pick here, so check that it is the one in the language you want (films often default to a dub).</div>`}
               ${tracks.length > 1 && html`
                 <fieldset class="tracks">
                   <legend class="field">Audio track</legend>

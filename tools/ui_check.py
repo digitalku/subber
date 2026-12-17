@@ -88,7 +88,14 @@ def main() -> int:
 def run_job(page, dialog, args, problems: list[str]) -> None:
     """Upload a sample through the dialog, start it, wait for the subtitles."""
     dialog.locator('input[type="file"]').set_input_files(str(args.sample))
-    dialog.get_by_text("Audio track").wait_for(timeout=60_000)
+    dialog.get_by_text("Audio track", exact=True).wait_for(timeout=60_000)
+    if not dialog.get_by_text("Auto-detect uses the track").is_visible():
+        problems.append("job: no track warning with Auto-detect on a multi-track file")
+    if args.shots:
+        page.screenshot(path=str(args.shots / "3-dialog-auto.png"))
+    # The sample's default track is an English tone; pick Japanese explicitly like a user would.
+    dialog.locator("select").nth(1).select_option("ja")
+    expect(dialog.locator(".track.on")).to_contain_text("jpn", timeout=3000)
     checked = dialog.locator(".track.on").inner_text()
     print("suggested track:", checked.replace("\n", " "))
     if "jpn" not in checked:

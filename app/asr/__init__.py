@@ -62,13 +62,15 @@ class AsrModel:
 
 
 MODELS = [
-    AsrModel("whisper-large-v3", "whisper-large-v3 · multilingual (most accurate)", "whisper",
-             "openai/whisper-large-v3", "whisper-large-v3", languages=(MULTILINGUAL,)),
-    AsrModel("kotoba-whisper-v2", "kotoba-whisper v2.0 · Japanese (2× faster)", "whisper",
-             "kotoba-tech/kotoba-whisper-v2.0", "kotoba-whisper-v2.0"),
+    AsrModel("whisper-large-v3", "whisper-large-v3 · multilingual", "whisper",
+             "openai/whisper-large-v3", "whisper-large-v3", languages=(MULTILINGUAL,),
+             note="Most accurate in our tests (Japanese too). About 100× realtime."),
+    AsrModel("kotoba-whisper-v2", "kotoba-whisper v2.0 · Japanese", "whisper",
+             "kotoba-tech/kotoba-whisper-v2.0", "kotoba-whisper-v2.0",
+             note="Japanese only. About 2× faster, slightly less accurate."),
     AsrModel("anime-whisper", "anime-whisper · Japanese anime / game dialogue", "whisper",
              "litagin/anime-whisper", "anime-whisper",
-             note="No initial prompt (it causes hallucinations)."),
+             note="Japanese only. Tuned for acted anime/game lines; no per-sentence timestamps."),
 ]
 
 

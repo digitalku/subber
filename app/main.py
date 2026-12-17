@@ -24,7 +24,7 @@ class JobOptions(BaseModel):
     track_index: int
     channel_mode: Literal["center", "downmix", "left", "right"]
     asr_model: str = "whisper-large-v3"
-    source_language: str = "ja"
+    source_language: str = "auto"
     vocal_separation: bool = False
     translate: bool = False
     target_language: str = "id"
