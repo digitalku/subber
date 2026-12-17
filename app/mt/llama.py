@@ -63,7 +63,7 @@ class LlamaServer:
             "--host", "127.0.0.1", "--port", str(self.port),
             "-ngl", "999",                      # every layer on the GPU (never the CPU)
             "-c", str(self.ctx_per_slot * self.parallel), "-np", str(self.parallel),
-            "--jinja", "--no-webui",
+            "--jinja",
         ]
         env = os.environ | {"LD_LIBRARY_PATH": f"{binary.parent}:{os.environ.get('LD_LIBRARY_PATH', '')}"}
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
