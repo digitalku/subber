@@ -74,7 +74,16 @@ input → ffmpeg (standard format, or source quality if vocal separation) → [v
 ## Models
 - Pluggable: each ASR and translation backend is an adapter, selectable in the UI.
 - VRAM: load a model only for its stage, then unload (ASR ~2-6 GB, then translation LLM ~18-20 GB).
-- ASR candidates: kotoba-whisper v2 / whisper-large-v3 (general), Qwen3-ASR-1.7B + Qwen3-ForcedAligner-0.6B (precise timestamps), Haas-ja-v1.0 (new, to test), anime-whisper (anime/game). Prefer the transformers + torch cu130 path; faster-whisper (CTranslate2, CUDA 12) only after checking compatibility.
+- **ASR default: whisper-large-v3** (decided 2026-12-17 after measuring; the user asked whether a better model than kotoba exists). Measured with `tools/asr_eval.py` (VAD + chunking on ~24 min joined clips, Subber's own CER normalization: NFKC, no punctuation/spaces; not comparable to jacer numbers in model cards):
+
+  | Model | FLEURS ja (read, 100 clips) | JVNV (emotional acted, 150 clips) | Speed (3090) | Timestamps |
+  |---|---|---|---|---|
+  | whisper-large-v3 | **5.2 %** | **2.0 %** | ~100× realtime | yes, adds 、!? |
+  | kotoba-whisper v2.0 | 7.9 % | 3.1 % | ~200× | yes, little punctuation |
+  | anime-whisper | 9.3 % | 3.1 % | ~190× | no (one segment per VAD chunk, lines split by length) |
+
+  Clean audio only so far; film audio with music/noise still to test (whisper-large-v3 is known to hallucinate on music; VAD limits that). Size on disk says little: kotoba is large-v3's encoder with a 2-layer decoder.
+- Other ASR candidates, not yet tested (need extra runtimes): Haas-ja-v1.0 (NeMo, Japanese, model card claims the best open-model CER), Kanaria v1.0 (ONNX RNN-T, Japanese), Qwen3-ASR-1.7B + Qwen3-ForcedAligner-0.6B (30 languages incl. Indonesian, claims robustness to music), Qwen3-ASR-1.7B + Qwen3-ForcedAligner-0.6B (precise timestamps), Haas-ja-v1.0 (new, to test), anime-whisper (anime/game). Prefer the transformers + torch cu130 path; faster-whisper (CTranslate2, CUDA 12) only after checking compatibility.
 - Translation candidates (local, GGUF via llama.cpp or transformers): Gemma 4 31B IT (default candidate), Gemma 4 26B MoE, Hy-MT2 30B-A3B, Qwen3.6 27B. Pick the default after a blind JA→ID comparison on neutral sample dialogue (include rough dialogue).
 - Translate with an LLM in batches with surrounding context and a glossary, keeping line numbers so timing is preserved.
 
@@ -145,7 +154,7 @@ Next:
 2. ~~Media module~~ — done 2026-12-17: `app/media.py` (probe, track pick, channel mode, timeline offset, FLAC extraction with `SUBBER_*` tags, validation, standard-format check). `tests/test_media.py`: 13 tests incl. all spec acceptance tests, pass with ffmpeg 8.0.1. Run: `source env.sh && python -m pytest -q`.
 3. ~~Frontend shell~~ — done 2026-12-17: `web/` (Preact 11.3 + htm 3.1, vendored by `tools/vendor.sh`): top bar with live GPU/VRAM, project sidebar (`/api/projects`), drop zone, New job dialog (options only; "Add to queue" disabled until step 4). Checked in headless Chromium with `tools/ui_check.py` (no console errors, dialog behaviour, phone width).
 4. ~~Job queue + ASR + VAD~~ — done 2026-12-17: upload (raw body, streamed) → draft project with track list → options → queue (one worker thread, resumable stages extract/vad/asr) → lines → SRT/VTT download; live updates over WebSocket. Silero VAD batched on the GPU (~1600× realtime); kotoba-whisper v2.0: CER 7.9 % on 100 FLEURS clips joined into 24 min, all 216 lines timed inside their clip, 252× realtime. `tools/asr_eval.py`, `tools/make_samples.py` (synthetic 5.1 film), `tools/ui_check.py --sample` (end-to-end in the browser).
-4b. ASR model comparison on the same eval (whisper-large-v3, anime-whisper, Qwen3-ASR, Haas-ja) — user asked whether a better model than kotoba exists.
+4b. ~~ASR comparison~~ — done for the Whisper family (see Models); whisper-large-v3 is now the default. Next candidates: Haas-ja, Qwen3-ASR, tested in a separate venv first so NeMo/vLLM pins can't break the main one.
 5. Editor, export (SRT/VTT/ASS), then translation adapters and the blind JA→ID comparison.
 
 ## Open questions

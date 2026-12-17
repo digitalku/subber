@@ -3,8 +3,8 @@
 Joining clips with pauses simulates long-form audio (like a film), so this checks VAD,
 chunking and timestamps, not just per-clip accuracy.
 
-Usage: python tools/asr_eval.py [--model kotoba-whisper-v2] [--n 100] [--gap 1.5] [--language ja]
-Test data: testdata/fleurs-ja/ (see docs/test-material.md).
+Usage: python tools/asr_eval.py [--model kotoba-whisper-v2] [--dataset fleurs|jvnv] [--n 100] [--gap 1.5] [--language ja]
+Test data: testdata/fleurs-ja/, testdata/jvnv/ (see docs/test-material.md).
 """
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ from app.subtitles import cleanup  # noqa: E402
 SR = 16000
 ROOT = Path(__file__).resolve().parent.parent
 FLEURS = ROOT / "testdata" / "fleurs-ja"
+JVNV = ROOT / "testdata" / "jvnv"  # emotional acted speech (CC BY-SA 4.0), closer to film dialogue
 
 
 def normalize(text: str) -> str:
@@ -45,7 +46,30 @@ def edit_distance(a: str, b: str) -> int:
     return prev[-1]
 
 
-def load_clips(n: int, seed: int) -> list[tuple[np.ndarray, str]]:
+def read_16k(path: Path) -> np.ndarray:
+    import subprocess
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"],
+                         check=True, capture_output=True).stdout
+    return np.frombuffer(raw, dtype=np.float32)
+
+
+def load_jvnv(n: int, seed: int) -> list[tuple[np.ndarray, str]]:
+    refs = dict(line.rstrip("\n").split("|", 1) for line in open(JVNV / "transcription_no_nv.csv", encoding="utf-8"))
+    wavs = sorted(JVNV.glob("*/*.wav"))
+    random.Random(seed).shuffle(wavs)
+    clips = []
+    for w in wavs:
+        key = w.stem.split("_", 1)[1]
+        if key in refs:
+            clips.append((read_16k(w), refs[key]))
+        if len(clips) == n:
+            break
+    return clips
+
+
+def load_clips(n: int, seed: int, dataset: str = "fleurs") -> list[tuple[np.ndarray, str]]:
+    if dataset == "jvnv":
+        return load_jvnv(n, seed)
     rows = list(csv.reader(open(FLEURS / "test.tsv", encoding="utf-8"), delimiter="\t", quoting=csv.QUOTE_NONE))
     random.Random(seed).shuffle(rows)
     wavs = {p.name: p for p in (FLEURS / "extracted").rglob("*.wav")}
@@ -63,6 +87,7 @@ def load_clips(n: int, seed: int) -> list[tuple[np.ndarray, str]]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="kotoba-whisper-v2")
+    ap.add_argument("--dataset", choices=["fleurs", "jvnv"], default="fleurs")
     ap.add_argument("--language", default="ja")
     ap.add_argument("--n", type=int, default=100)
     ap.add_argument("--gap", type=float, default=1.5, help="silence between clips, seconds")
@@ -70,7 +95,7 @@ def main() -> int:
     ap.add_argument("--show", type=int, default=5, help="print this many lines as examples")
     args = ap.parse_args()
 
-    clips = load_clips(args.n, args.seed)
+    clips = load_clips(args.n, args.seed, args.dataset)
     gap = np.zeros(int(args.gap * SR), dtype=np.float32)
     parts, spans, t = [gap], [], args.gap
     for audio, ref in clips:

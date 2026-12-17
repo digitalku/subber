@@ -44,6 +44,34 @@ def _split_text(text: str) -> list[str]:
     return [p.strip() for p in out]
 
 
+_CLAUSE = "、，,;；:："
+_PARTICLES = "はがをにでとものへやねよ"
+
+
+def _split_long(text: str, max_chars: int) -> list[str]:
+    """Split text longer than max_chars into halves at the most natural point near the middle:
+    a clause mark (、 ,), then a space, then (CJK) after a particle; never inside a word if avoidable."""
+    if len(text) <= max_chars:
+        return [text]
+    mid = len(text) / 2
+    best = None
+    for rank, ok in enumerate((
+        lambda i: text[i - 1] in _CLAUSE,
+        lambda i: text[i] == " ",
+        lambda i: text[i - 1] in _PARTICLES and not text[i].isascii(),
+    )):
+        cands = [i for i in range(2, len(text) - 1) if ok(i)]
+        # accept a candidate only if both halves stay reasonably balanced
+        cands = [i for i in cands if abs(i - mid) <= len(text) * 0.3]
+        if cands:
+            best = min(cands, key=lambda i: abs(i - mid))
+            break
+    if best is None:
+        best = round(mid)
+    a, b = text[:best].strip(), text[best:].strip()
+    return _split_long(a, max_chars) + _split_long(b, max_chars)
+
+
 def cleanup(segments: list[dict], language: str = "ja") -> list[Line]:
     """ASR segments ({start, end, text}) -> subtitle lines.
 
@@ -61,6 +89,7 @@ def cleanup(segments: list[dict], language: str = "ja") -> list[Line]:
         if end <= start:
             end = start + MIN_DURATION
         parts = _split_text(text) if (len(text) > max_chars or end - start > MAX_DURATION) else [text]
+        parts = [q for p in parts for q in _split_long(p, max_chars)]
         if len(parts) <= 1:
             lines.append(Line(start, end, text))
             continue

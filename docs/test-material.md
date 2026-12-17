@@ -41,3 +41,8 @@ Background music for mixing: [MUSAN](https://www.openslr.org/17/) (CC-BY-4.0 ove
 | Emilia-YODAS, J-CHAT | Gated and/or non-commercial. |
 | CSJ, STUDIES | Paid or application only. |
 | Blender open movies | No Japanese audio track exists. |
+
+## In use (2026-12-17)
+- `testdata/fleurs-ja/`: FLEURS ja_jp test split (CC BY 4.0), 650 clips.
+- `testdata/jvnv/`: 160 random clips + transcripts from `litagin/jvnv_corpus_v1_no_nv` (JVNV with the non-verbal parts cut; CC BY-SA 4.0). Emotional acted speech, the closest public proxy to film dialogue so far.
+- `testdata/samples/film-ja.mkv`: built by `tools/make_samples.py` (video + English stereo track + Japanese 5.1 track with FLEURS speech in FC).

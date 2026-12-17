@@ -62,10 +62,10 @@ class AsrModel:
 
 
 MODELS = [
-    AsrModel("kotoba-whisper-v2", "kotoba-whisper v2.0 · Japanese", "whisper",
-             "kotoba-tech/kotoba-whisper-v2.0", "kotoba-whisper-v2.0"),
-    AsrModel("whisper-large-v3", "whisper-large-v3 · multilingual", "whisper",
+    AsrModel("whisper-large-v3", "whisper-large-v3 · multilingual (most accurate)", "whisper",
              "openai/whisper-large-v3", "whisper-large-v3", languages=(MULTILINGUAL,)),
+    AsrModel("kotoba-whisper-v2", "kotoba-whisper v2.0 · Japanese (2× faster)", "whisper",
+             "kotoba-tech/kotoba-whisper-v2.0", "kotoba-whisper-v2.0"),
     AsrModel("anime-whisper", "anime-whisper · Japanese anime / game dialogue", "whisper",
              "litagin/anime-whisper", "anime-whisper",
              note="No initial prompt (it causes hallucinations)."),

@@ -8,7 +8,7 @@ export const CHANNEL_MODES = [
 ];
 
 export const DEFAULT_JOB = {
-  asr_model: "kotoba-whisper-v2",
+  asr_model: "whisper-large-v3",
   source_language: "ja",
   vocal_separation: false,
   translate: false,

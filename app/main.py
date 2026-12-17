@@ -23,7 +23,7 @@ _BAD_NAME = re.compile(r"[\x00-\x1f/\\]")
 class JobOptions(BaseModel):
     track_index: int
     channel_mode: Literal["center", "downmix", "left", "right"]
-    asr_model: str = "kotoba-whisper-v2"
+    asr_model: str = "whisper-large-v3"
     source_language: str = "ja"
     vocal_separation: bool = False
     translate: bool = False
