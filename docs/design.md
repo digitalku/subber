@@ -134,7 +134,7 @@ Proposed default style, at PlayRes 1920×1080:
 Done (2026-12-17): design notes, UI mockup, scaffold (`env.sh`, `run.sh`, `update.sh`), venv with torch 2.14.1+cu130, FastAPI skeleton, first git commit.
 
 Next:
-1. After the reboot (NVIDIA driver mismatch fix): startup test — `./run.sh --port 8199`, `curl localhost:8199/api/system` must show the RTX 3090.
+1. ~~Startup test after the reboot~~ — passed 2026-12-17: `/api/system` shows the RTX 3090 (driver 595.112, torch 2.14.1+cu130, CUDA 13.0).
 2. Media module: ffprobe track listing, auto track pick, channel mode, timeline offset, extraction; run the SubberConverter spec acceptance tests with synthetic files.
 3. Frontend shell (Preact + htm, vendored), matching the mockup.
 4. Job queue + ASR adapter (kotoba-whisper v2 first) + VAD; download first test material (FLEURS, JVNV).
