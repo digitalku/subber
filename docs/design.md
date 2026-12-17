@@ -13,13 +13,13 @@ UI mockup (private claude.ai canvas): https://claude.ai/artifact/1NAzbYvSo6ARW7x
 In v1:
 - Input: audio and video (upload or open local file), audio track pick, channel mode, SubberConverter files.
 - ASR with selectable model, VAD, line cleanup.
-- Optional translation (Indonesian, English) with the style options below.
+- Translation as a separate step (one or many projects at once), with the style options below.
+- Import an existing SRT/VTT/ASS (skip ASR, translate it).
 - Editor: table + waveform + player, edit text and timing, split/merge, re-translate a line, glossary.
 - Export: SRT, VTT, ASS (Japanese, translation, or bilingual).
 - Job queue, presets, simple password.
 
 Later (agreed as good ideas, not in v1):
-- Import an existing SRT (skip ASR, translate/retime it).
 - Speaker detection (optional), to help pronoun choice in translation.
 - Songs/lyrics and sound-effect tags like [music] (optional).
 - More target languages, only if the chosen LLM already handles them well with no extra effort. Until then: Indonesian and English.
