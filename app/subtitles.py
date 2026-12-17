@@ -12,6 +12,8 @@ class Line:
     end: float
     src: str              # original-language text (Japanese, English, ...)
     tr: str = ""          # translation (empty until translated)
+    italic: bool = False  # whole line in italics (from an imported subtitle file)
+    pos: str = ""         # "an8" = top of the screen (from an imported subtitle file)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -119,23 +121,61 @@ def _ts(sec: float, sep: str) -> str:
     return f"{h:02d}:{m:02d}:{s:02d}{sep}{ms:03d}"
 
 
-def _texts(line: Line, content: str) -> list[str]:
+LINE_CHARS = {"ja": 16, "zh": 16, "ko": 16}
+LINE_CHARS_DEFAULT = 42
+
+
+def wrap(text: str, language: str = "") -> str:
+    """Break a subtitle text into at most two balanced rows (Netflix style) if it is too long
+    for one row. Existing line breaks are kept."""
+    if "\n" in text:
+        return text
+    limit = LINE_CHARS.get(language, LINE_CHARS_DEFAULT)
+    if len(text) <= limit:
+        return text
+    mid = len(text) / 2
+    if language in LINE_CHARS:
+        cands = [i for i in range(1, len(text)) if text[i - 1] in _CLAUSE + "。！？!?"] or \
+                [i for i in range(1, len(text)) if text[i - 1] in _PARTICLES]
+    else:
+        cands = [i for i, c in enumerate(text) if c == " "]
+    if not cands:
+        return text
+    i = min(cands, key=lambda i: abs(i - mid))
+    return text[:i].rstrip() + "\n" + text[i:].lstrip()
+
+
+def _texts(line: Line, content: str, src_lang: str = "", tr_lang: str = "") -> list[str]:
+    src = line.src
+    tr = wrap(line.tr, tr_lang) if line.tr else ""
     if content == "src":
-        return [line.src]
+        return [src]
     if content == "tr":
-        return [line.tr or line.src]
-    return [t for t in (line.src, line.tr) if t]  # bilingual: original first
+        return [tr or src]
+    return [t for t in (src, tr) if t]  # bilingual: original first
 
 
-def to_srt(lines: list[Line], content: str = "src") -> str:
+def _styled(line: Line, rows: list[str], srt: bool) -> str:
+    text = "\n".join(rows)
+    if line.italic:
+        text = f"<i>{text}</i>"
+    if line.pos == "an8" and srt:
+        text = "{\\an8}" + text
+    return text
+
+
+def to_srt(lines: list[Line], content: str = "src", src_lang: str = "", tr_lang: str = "") -> str:
     out = []
     for i, ln in enumerate(lines, 1):
-        out.append(f"{i}\n{_ts(ln.start, ',')} --> {_ts(ln.end, ',')}\n" + "\n".join(_texts(ln, content)) + "\n")
+        body = _styled(ln, _texts(ln, content, src_lang, tr_lang), srt=True)
+        out.append(f"{i}\n{_ts(ln.start, ',')} --> {_ts(ln.end, ',')}\n{body}\n")
     return "\n".join(out)
 
 
-def to_vtt(lines: list[Line], content: str = "src") -> str:
+def to_vtt(lines: list[Line], content: str = "src", src_lang: str = "", tr_lang: str = "") -> str:
     out = ["WEBVTT\n"]
     for ln in lines:
-        out.append(f"{_ts(ln.start, '.')} --> {_ts(ln.end, '.')}\n" + "\n".join(_texts(ln, content)) + "\n")
+        settings = " line:0" if ln.pos == "an8" else ""
+        body = _styled(ln, _texts(ln, content, src_lang, tr_lang), srt=False)
+        out.append(f"{_ts(ln.start, '.')} --> {_ts(ln.end, '.')}{settings}\n{body}\n")
     return "\n".join(out)

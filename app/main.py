@@ -175,12 +175,23 @@ def create_app(start_worker: bool = True) -> FastAPI:
     async def ws_events(ws: WebSocket):
         await ws.accept()
         q = jobs.events.subscribe()
-        try:
+
+        async def forward():
             while True:
                 await ws.send_json(await q.get())
-        except (WebSocketDisconnect, RuntimeError):
-            pass
+
+        async def watch_disconnect():
+            # The client never sends; receive() returns when it disconnects or the server stops.
+            while (await ws.receive())["type"] != "websocket.disconnect":
+                pass
+
+        tasks = [asyncio.create_task(forward()), asyncio.create_task(watch_disconnect())]
+        try:
+            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
         finally:
+            for t in tasks:
+                t.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
             jobs.events.unsubscribe(q)
 
     app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")

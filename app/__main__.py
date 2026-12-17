@@ -14,7 +14,9 @@ def main() -> None:
     parser.add_argument("--host", default=DEFAULT_HOST, help="listen address (default: all interfaces)")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     args = parser.parse_args()
-    uvicorn.run("app.main:create_app", factory=True, host=args.host, port=args.port)
+    # timeout_graceful_shutdown: open WebSockets must not keep the server alive on Ctrl+C / SIGTERM
+    uvicorn.run("app.main:create_app", factory=True, host=args.host, port=args.port,
+                timeout_graceful_shutdown=3)
 
 
 if __name__ == "__main__":
