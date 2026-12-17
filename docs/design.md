@@ -166,7 +166,23 @@ Next:
 3. ~~Frontend shell~~ — done 2026-12-17: `web/` (Preact 11.3 + htm 3.1, vendored by `tools/vendor.sh`): top bar with live GPU/VRAM, project sidebar (`/api/projects`), drop zone, New job dialog (options only; "Add to queue" disabled until step 4). Checked in headless Chromium with `tools/ui_check.py` (no console errors, dialog behaviour, phone width).
 4. ~~Job queue + ASR + VAD~~ — done 2026-12-17: upload (raw body, streamed) → draft project with track list → options → queue (one worker thread, resumable stages extract/vad/asr) → lines → SRT/VTT download; live updates over WebSocket. Silero VAD batched on the GPU (~1600× realtime); kotoba-whisper v2.0: CER 7.9 % on 100 FLEURS clips joined into 24 min, all 216 lines timed inside their clip, 252× realtime. `tools/asr_eval.py`, `tools/make_samples.py` (synthetic 5.1 film), `tools/ui_check.py --sample` (end-to-end in the browser).
 4b. ~~ASR comparison~~ — done for the Whisper family (see Models); whisper-large-v3 is now the default. Next candidates: Haas-ja, Qwen3-ASR, tested in a separate venv first so NeMo/vLLM pins can't break the main one.
-5. Editor, export (SRT/VTT/ASS), then translation adapters and the blind JA→ID comparison.
+5. ~~Subtitle import, separate translation step, translation (llama.cpp), blind JA→ID comparison~~ — done 2026-12-18; Gemma 4 31B QAT is the default.
+
+**v1 released 2026-12-18** (tag `v1.0`): upload or import → transcribe → translate (one or many projects) → download SRT/VTT (source, translation, bilingual). The user treats everything below as optional add-ons, built whenever wanted.
+
+## TODO (add-ons, no fixed order)
+- [ ] Editor: waveform (wavesurfer), edit text and timing per line, split/merge lines.
+- [ ] Re-translate one line or a selection.
+- [ ] Name glossary (per project or shared per series, suggested names from frequent terms; changed entry → re-translate only the lines that use it).
+- [ ] ASS export with the default style (see Subtitle style).
+- [ ] Vocal separation for music/SFX-heavy scenes (option exists in the dialog, not implemented).
+- [ ] Password for LAN access.
+- [ ] Test on film audio with music and noise; tune VAD/line rules from real results.
+- [ ] Per-sentence language detection for mixed-language films.
+- [ ] More ASR candidates: Haas-ja, Qwen3-ASR (separate venv first).
+- [ ] Prompt tuning: keep one speaker's register consistent (gue vs aku switches); 部長 rendered as "Manajer".
+- [ ] Warn or queue-block when ComfyUI holds the GPU (Gemma needs ~22 GB VRAM).
+- [ ] SubberConverter (separate app, built in another session on another device; spec: [subberconverter-spec.md](subberconverter-spec.md)).
 
 ## Open questions
 - None right now.
