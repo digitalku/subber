@@ -49,6 +49,15 @@ def gpu_memory_of(pid: int) -> float:
     return total
 
 
+def _die_with_parent() -> None:
+    """Runs in the child before exec: ask Linux to SIGTERM llama-server if Subber dies,
+    so a crash or kill never leaves the model sitting in VRAM."""
+    import ctypes
+    import signal
+    PR_SET_PDEATHSIG = 1
+    ctypes.CDLL("libc.so.6", use_errno=True).prctl(PR_SET_PDEATHSIG, signal.SIGTERM)
+
+
 def _free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -85,7 +94,8 @@ class LlamaServer:
         logf = open(self.log_path, "w", encoding="utf-8")
         log.info("Starting %s", " ".join(cmd))
         self.proc = subprocess.Popen(cmd, stdout=logf, stderr=subprocess.STDOUT, env=env,
-                                     cwd=binary.parent, start_new_session=True)
+                                     cwd=binary.parent, start_new_session=True,
+                                     preexec_fn=_die_with_parent)
         t0 = time.monotonic()
         while time.monotonic() - t0 < timeout:
             if self.proc.poll() is not None:

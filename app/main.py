@@ -53,6 +53,7 @@ def create_app(start_worker: bool = True) -> FastAPI:
         if start_worker and not jobs.worker.thread.is_alive():
             jobs.worker.start()
         yield
+        jobs.worker.shutdown()
 
     app = FastAPI(title="Subber", version=__version__, lifespan=lifespan)
 

@@ -121,6 +121,10 @@ class Worker:
                 self.current = None
                 vad.unload()
 
+    def shutdown(self) -> None:
+        """Called when the server stops: free the translation model (ends llama-server)."""
+        self._unload_translator()
+
     def _unload_translator(self) -> None:
         if self.translator is not None:
             self.translator.unload()
