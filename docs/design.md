@@ -154,7 +154,7 @@ Proposed default style, at PlayRes 1920×1080:
 - Order: build SubberConverter only after Subber v1 runs. Subber's extraction code runs the spec's acceptance tests first, so the spec is already verified when the converter is built.
 
 ## Development
-- Git repo in `subber/` (local only, no remote unless the user asks).
+- Git repo in `subber/`, remote `origin` = git@github.com:digitalku/subber.git (since 2026-12-18). Push only when the user asks.
 - Testing never uses the user's own media. Test material: public Japanese speech datasets with permissive licenses, plus synthetic test files made with ffmpeg (5.1 mixes, audio delay, music under speech). See [test-material.md](test-material.md).
 
 ## Progress / next steps

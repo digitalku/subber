@@ -8,7 +8,7 @@ Subber is a local web app (FastAPI + browser UI) that turns Japanese audio/video
 - Use the portable `bin/uv` with `.venv/` (Python 3.12). Never the system Python or pip.
 - Translation is local/offline only for now (no cloud API).
 - Keep `docs/design.md` up to date when a decision changes. `docs/subberconverter-spec.md` is the single source of truth for the converter contract; bump `SUBBER_FORMAT` on contract changes.
-- Git is local only; don't push or add a remote unless asked.
+- Git remote: `origin` = git@github.com:digitalku/subber.git (added 2026-12-18 at the user's request). Push only when the user asks.
 
 ## Testing
 - `source env.sh && python -m pytest -q`: media acceptance tests (synthetic files, ffmpeg) + API tests (need the GPU).
